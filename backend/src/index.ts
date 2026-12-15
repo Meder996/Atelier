@@ -11,6 +11,7 @@ import {
   listOrders,
   markOrderPaid,
   saveAvatar,
+  saveCustomer,
   saveMessage,
   saveOrder,
   saveSubscriber,
@@ -56,17 +57,35 @@ async function currentUser(request: Request): Promise<FreebuffUser | null> {
   return auth.getUser(request)
 }
 
-export const app = new Hono<{ Bindings: Env }>()
+export const app = new Hono<{ Bindings: Env; Variables: { user: FreebuffUser | null } }>()
 
 const smallBody = bodyLimit({ maxSize: 16 * 1024, onError: (c) => c.json({ error: 'Request is too large.' }, 413) })
 
 // JSON endpoints stay small; the photo upload gets its own, larger limit.
 app.use('/api/*', (c, next) => (c.req.path === '/api/me/avatar' ? next() : smallBody(c, next)))
 
+// Every API request starts by reading the signed-in customer. A signed-in
+// account is saved to D1 on the way through, with one row per Freebuff `sub`,
+// so the same account is never registered twice. The user is put on the
+// request context so each route does not check the session again.
+app.use('/api/*', async (c, next) => {
+  const user = await currentUser(c.req.raw)
+  c.set('user', user)
+  if (user && c.env?.DB) {
+    try {
+      await saveCustomer(c.env.DB, user)
+    } catch (error) {
+      // A storage hiccup must not lock a customer out of the shop.
+      console.error('customer sign-in save failed', error instanceof Error ? error.message : error)
+    }
+  }
+  await next()
+})
+
 app.get('/api/health', (c) => c.json({ ok: true }))
 
 app.get('/api/me', async (c) => {
-  const user = await currentUser(c.req.raw)
+  const user = c.get('user')
   c.header('Cache-Control', 'private, no-store')
   return user ? c.json({ user }) : c.json({ error: 'Sign in required.' }, 401)
 })
@@ -74,7 +93,7 @@ app.get('/api/me', async (c) => {
 // The signed-in customer's own orders. Ownership comes from the session, never
 // from anything the browser can send.
 app.get('/api/orders', async (c) => {
-  const user = await currentUser(c.req.raw)
+  const user = c.get('user')
   c.header('Cache-Control', 'private, no-store')
   if (!user) return c.json({ error: 'Sign in to see your orders.' }, 401)
   const orders = await listOrders(c.env.DB, user.sub)
@@ -106,7 +125,7 @@ app.post('/api/orders', async (c) => {
 
   if (!isSameOriginRequest(c.req.raw, c.env.APP_ORIGIN)) return c.json({ error: 'Request blocked.' }, 403)
 
-  const user = await currentUser(c.req.raw)
+  const user = c.get('user')
   if (!user) return c.json({ error: 'Sign in to place your order.' }, 401)
 
   const secret = c.env.STRIPE_SECRET_KEY
@@ -159,7 +178,7 @@ app.post('/api/orders', async (c) => {
 // Returning from Stripe: verify the session with Stripe itself, then mark the
 // customer's order paid. The browser cannot claim payment on its own.
 app.get('/api/orders/confirm', async (c) => {
-  const user = await currentUser(c.req.raw)
+  const user = c.get('user')
   c.header('Cache-Control', 'private, no-store')
   if (!user) return c.json({ error: 'Sign in required.' }, 401)
   const sessionId = c.req.query('session_id')
@@ -186,7 +205,7 @@ app.get('/api/orders/confirm', async (c) => {
 // Customer photo. The bytes are checked, kept in R2 under a per-account folder
 // and pointed at by a row in D1; the old object is removed on replacement.
 app.get('/api/me/avatar', async (c) => {
-  const user = await currentUser(c.req.raw)
+  const user = c.get('user')
   c.header('Cache-Control', 'private, no-store')
   if (!user) return c.json({ error: 'Sign in required.' }, 401)
   const avatar = await getAvatar(c.env.DB, user.sub)
@@ -204,7 +223,7 @@ app.get('/api/me/avatar', async (c) => {
 })
 
 app.post('/api/me/avatar', async (c) => {
-  const user = await currentUser(c.req.raw)
+  const user = c.get('user')
   c.header('Cache-Control', 'private, no-store')
   if (!user) return c.json({ error: 'Sign in to add a photo.' }, 401)
   if (!isSameOriginRequest(c.req.raw, c.env.APP_ORIGIN)) return c.json({ error: 'Request blocked.' }, 403)
@@ -226,7 +245,7 @@ app.post('/api/me/avatar', async (c) => {
 })
 
 app.delete('/api/me/avatar', async (c) => {
-  const user = await currentUser(c.req.raw)
+  const user = c.get('user')
   c.header('Cache-Control', 'private, no-store')
   if (!user) return c.json({ error: 'Sign in required.' }, 401)
   if (!isSameOriginRequest(c.req.raw, c.env.APP_ORIGIN)) return c.json({ error: 'Request blocked.' }, 403)
@@ -245,7 +264,7 @@ app.post('/api/contact', async (c) => {
   if (body.name !== undefined && (typeof body.name !== 'string' || body.name.length > 120)) return c.json({ error: 'Check your name.' }, 400)
   if (!isSameOriginRequest(c.req.raw, c.env.APP_ORIGIN)) return c.json({ error: 'Request blocked.' }, 403)
 
-  const user = await currentUser(c.req.raw)
+  const user = c.get('user')
   await saveMessage(c.env.DB, {
     id: crypto.randomUUID(),
     userId: user?.sub ?? null,

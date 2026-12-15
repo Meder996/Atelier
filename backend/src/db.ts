@@ -58,6 +58,16 @@ const schema: string[] = [
     email TEXT PRIMARY KEY,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   )`,
+  // One row per Freebuff account. user_id is the account's stable `sub`, so a
+  // second sign-in updates this row instead of creating another customer.
+  `CREATE TABLE IF NOT EXISTS customers (
+    user_id TEXT PRIMARY KEY,
+    email TEXT,
+    name TEXT,
+    picture TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    last_sign_in_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  )`,
   // Messages sent from the contact page. A signed-in customer's `sub` is kept
   // with the message so support can see who wrote in.
   `CREATE TABLE IF NOT EXISTS messages (
@@ -280,6 +290,32 @@ export async function countSubscribers(db: D1Database): Promise<number> {
   await ensureSchema(db)
   const row = await db.prepare('SELECT COUNT(*) AS count FROM newsletter_subscribers').first<{ count: number }>()
   return row?.count ?? 0
+}
+
+export interface SignedInUser {
+  sub: string
+  email?: string
+  name?: string
+  picture?: string
+}
+
+// Records a sign-in. The insert is keyed on the Freebuff account id, so a
+// repeated sign-in updates the same row; created_at is kept from the first
+// sign-in and last_sign_in_at is refreshed.
+export async function saveCustomer(db: D1Database, user: SignedInUser): Promise<void> {
+  await ensureSchema(db)
+  await db
+    .prepare(
+      `INSERT INTO customers (user_id, email, name, picture)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(user_id) DO UPDATE SET
+         email = excluded.email,
+         name = excluded.name,
+         picture = excluded.picture,
+         last_sign_in_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+    )
+    .bind(user.sub, user.email ?? null, user.name ?? null, user.picture ?? null)
+    .run()
 }
 
 export async function saveMessage(db: D1Database, message: { id: string; userId: string | null; name: string | null; email: string; body: string }): Promise<void> {

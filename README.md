@@ -74,8 +74,11 @@ picker. Replacing or removing a photo deletes the old object.
   session cookie. Production values are injected by Freebuff Sites; for local
   work copy `.dev.vars.example` to `.dev.vars` and fill in the development
   client ID.
-- **Database:** one D1 database (binding `DB`) holds orders, order lines,
-  profiles and the newsletter list. Tables are created on first use.
+- **Database:** one D1 database (binding `DB`) holds customers, orders,
+  order lines, profiles, contact messages and the newsletter list. Tables are
+  created on first use. When a customer is signed in, the backend saves their
+  name, email and account id into `customers`; the account id is the primary
+  key, so signing in again updates that row instead of adding a duplicate.
 - **Payments:** `POST /api/orders` prices the bag on the server, creates a
   Stripe Checkout Session and saves the order as `pending`. On return,
   `GET /api/orders/confirm` asks Stripe for the session and marks the order

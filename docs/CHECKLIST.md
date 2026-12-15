@@ -32,6 +32,9 @@ with what Atelier has now.
 **Accounts and data**
 - [x] Sign in with Freebuff (Google, GitHub or Apple; no passwords)
 - [x] Sign out
+- [x] Sign-in details saved to the database: one `customers` row per Freebuff
+      account (`sub` is the key), so a repeat sign-in updates the row and never
+      creates a second customer
 - [x] Account page with order history and paid / awaiting payment badges
 - [x] Profile photo upload, replace and remove (R2, per-account folder,
       magic-byte type check, 4 MB limit)
