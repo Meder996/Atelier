@@ -19,9 +19,11 @@ const links = [
 export function Logo({ className }: { className?: string }) {
   return (
     <Link to="/" aria-label="Atelier home" className={cx('inline-flex items-center', className)}>
-      <svg viewBox="0 10 64 42" className="h-9 w-auto" fill="none" stroke="currentColor" strokeWidth="4" aria-hidden>
-        <path d="M5 30h10M8 45V23q0-8 10-7M22 27h14m-14 9h14M43 21l13 10.5L43 42" />
+      <svg viewBox="0 0 42 43" className="h-[30px] w-auto sm:h-[33px]" fill="currentColor" aria-hidden>
+        <path d="M3 39h3L21 2h1.6L37 39h3v1H26v-1h4L19.5 11 8.5 39H13v1H3Z" />
+        <path d="M14 29C9 33 1 32 2 28C3 21 20 30 30 26Q36 24 38 19" fill="none" stroke="currentColor" strokeWidth="1.6" />
       </svg>
+      <span className="-ml-0.5 font-display text-[36px] leading-none tracking-[-0.035em] sm:text-[40px]">telier</span>
     </Link>
   )
 }
@@ -74,7 +76,7 @@ export function Nav() {
             </Link>
             <Link
               to="/account"
-              className="inline-flex h-9 items-center rounded-[11px] px-3 text-[14px] text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+              className="hidden min-[380px]:inline-flex h-9 items-center whitespace-nowrap rounded-[11px] px-3 text-[14px] text-muted transition-colors hover:bg-surface-2 hover:text-fg"
             >
               {user ? 'Account' : 'Sign in'}
             </Link>
