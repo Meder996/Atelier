@@ -1,13 +1,12 @@
-import { useFreebuffUser } from '@freebuff/auth/react'
 import { Check } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router'
 
 import { FREE_SHIPPING_AT } from '../../../../shared/products'
-import { Button, ButtonAnchor, ButtonLink, Container, inputClass } from '../components/ui'
+import { Button, ButtonLink, Container, inputClass } from '../components/ui'
 import { money, useCart } from '../lib/cart'
+import { useAuth } from '../lib/auth'
 import { usePageTitle } from '../lib/usePageTitle'
-import { signInHref } from './Account'
 
 function Field({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
   return (
@@ -20,7 +19,7 @@ function Field({ label, children, className }: { label: string; children: React.
 
 export function Checkout() {
   const cart = useCart()
-  const { user, isLoading } = useFreebuffUser()
+  const { user, isLoading } = useAuth()
   const [email, setEmail] = useState('')
   const [state, setState] = useState<'idle' | 'sending' | 'error'>('idle')
   const [error, setError] = useState('')
@@ -72,15 +71,15 @@ export function Checkout() {
             <p className="text-[14px] text-muted">Checking your sign-in…</p>
           ) : user ? (
             <p className="rounded-card border border-line bg-surface p-5 text-[14px] text-muted">
-              Signed in as <span className="text-fg">{user.name ?? user.email ?? 'a Freebuff customer'}</span>. Your order will be saved to your account.
+              Signed in as <span className="text-fg">{user.name ?? user.email ?? 'a customer'}</span>. Your order will be saved to your account.
             </p>
           ) : (
             <div className="rounded-card border border-line bg-surface p-5">
               <p className="text-[15px] font-medium">Sign in to place your order</p>
-              <p className="mt-1 text-[14px] text-muted">Orders are saved to your account, so you can find them again and never retype your details.</p>
-              <ButtonAnchor href={signInHref('/checkout')} className="mt-4">
-                Sign in with Freebuff
-              </ButtonAnchor>
+              <p className="mt-1 text-[14px] text-muted">Orders are saved to your account, so you can find them again and never retype your details. Use your email and password, or Freebuff.</p>
+              <ButtonLink to="/account?returnTo=%2Fcheckout" className="mt-4">
+                Sign in or create an account
+              </ButtonLink>
             </div>
           )}
 

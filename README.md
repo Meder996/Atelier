@@ -69,16 +69,27 @@ picker. Replacing or removing a photo deletes the old object.
 
 ## Accounts, orders and data
 
-- **Accounts:** Sign in with Freebuff (`@freebuff/auth`). No passwords. The
-  Worker handles `/auth/freebuff/*` and reads the signed-in customer from the
-  session cookie. Production values are injected by Freebuff Sites; for local
-  work copy `.dev.vars.example` to `.dev.vars` and fill in the development
-  client ID.
-- **Database:** one D1 database (binding `DB`) holds customers, orders,
-  order lines, profiles, contact messages and the newsletter list. Tables are
-  created on first use. When a customer is signed in, the backend saves their
-  name, email and account id into `customers`; the account id is the primary
-  key, so signing in again updates that row instead of adding a duplicate.
+- **Accounts:** two ways to sign in on `/account`:
+  - Email and password (`POST /api/auth/register`, `POST /api/auth/login`,
+    `POST /api/auth/logout`). Passwords are stored only as salted PBKDF2
+    hashes in `password_logins`; the session cookie holds a random token and
+    D1 keeps only its SHA-256 hash, with a 30 day expiry. After 10 wrong
+    passwords for one email and IP, login waits 10 minutes.
+  - Sign in with Freebuff (`@freebuff/auth`). The Worker handles
+    `/auth/freebuff/*` and reads the signed-in customer from its session
+    cookie. Production values are injected by Freebuff Sites; for local work
+    copy `.dev.vars.example` to `.dev.vars` and fill in the development client
+    ID.
+- **Database:** one D1 database (binding `DB`) holds customers, password
+  logins, sign-in links, sessions, orders, order lines, profiles, contact
+  messages and the newsletter list. Tables are created on first use. A
+  customer is one row in `customers`. A unique index on `lower(email)` makes
+  sure one email has only one customer: a second password sign-up for the
+  same email (in any letter case) is refused with "An account with this email
+  already exists. Sign in instead.", and a Freebuff sign-in with an email that
+  already has a customer is linked to that customer instead of making a new
+  row. Freebuff accounts without an email still get their own row keyed by
+  the Freebuff account id.
 - **Payments:** `POST /api/orders` prices the bag on the server, creates a
   Stripe Checkout Session and saves the order as `pending`. On return,
   `GET /api/orders/confirm` asks Stripe for the session and marks the order

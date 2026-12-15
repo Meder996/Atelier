@@ -1,9 +1,9 @@
-import { useFreebuffUser } from '@freebuff/auth/react'
 import { ArrowRight, Package } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 
-import { Button, ButtonAnchor, ButtonLink, Container } from '../components/ui'
+import { Button, ButtonAnchor, ButtonLink, Container, inputClass } from '../components/ui'
+import { useAuth } from '../lib/auth'
 import { money } from '../lib/cart'
 import { usePageTitle } from '../lib/usePageTitle'
 
@@ -25,12 +25,20 @@ interface Order {
   items: OrderLine[]
 }
 
-export const signInHref = (returnTo: string) => `/auth/freebuff/signin?returnTo=${encodeURIComponent(returnTo)}`
+// Only same-shop paths are allowed as a place to return after sign-in.
+function safeReturnTo(value: string | null): string | null {
+  if (!value || !value.startsWith('/') || value.startsWith('//')) return null
+  return value
+}
 
 export function Account() {
-  const { user, isLoading } = useFreebuffUser()
+  const { user, provider, isLoading, refresh } = useAuth()
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const returnTo = safeReturnTo(searchParams.get('returnTo'))
   const [orders, setOrders] = useState<Order[] | null>(null)
   const [error, setError] = useState('')
+  const [signingOut, setSigningOut] = useState(false)
   usePageTitle('Your account')
 
   useEffect(() => {
@@ -53,6 +61,16 @@ export function Account() {
     }
   }, [user])
 
+  async function signOut() {
+    setSigningOut(true)
+    try {
+      await fetch('/api/auth/logout', { method: 'POST', headers: { accept: 'application/json' } })
+    } finally {
+      await refresh()
+      setSigningOut(false)
+    }
+  }
+
   if (isLoading) {
     return (
       <Container className="pt-16 sm:pt-24">
@@ -64,13 +82,17 @@ export function Account() {
   if (!user) {
     return (
       <Container className="pt-16 sm:pt-24">
-        <div className="mx-auto max-w-md text-center">
-          <h1 className="font-display text-[44px] leading-[1.02] sm:text-[56px]">Your account</h1>
-          <p className="mt-4 text-[16px] leading-relaxed text-muted">Sign in to see your orders and keep your details in one place. The bag stays as it is either way.</p>
-          <ButtonAnchor href={signInHref('/account')} size="lg" className="mt-8">
-            Sign in with Freebuff
-          </ButtonAnchor>
-          <p className="mt-6 text-[13px] text-faint">Google, GitHub or Apple through Freebuff. No password to remember.</p>
+        <div className="mx-auto max-w-md">
+          <div className="text-center">
+            <h1 className="font-display text-[44px] leading-[1.02] sm:text-[56px]">Your account</h1>
+            <p className="mt-4 text-[16px] leading-relaxed text-muted">Sign in to see your orders and keep your details in one place. The bag stays as it is either way.</p>
+          </div>
+          <SignedOut
+            onSignedIn={async () => {
+              await refresh()
+              if (returnTo) navigate(returnTo, { replace: true })
+            }}
+          />
         </div>
       </Container>
     )
@@ -87,11 +109,24 @@ export function Account() {
             {user.email && <p className="mt-2 text-[14px] text-muted">{user.email}</p>}
           </div>
         </div>
-        <form method="post" action="/auth/freebuff/signout">
-          <Button type="submit" variant="secondary" size="sm">
+        {provider === 'freebuff' ? (
+          <form
+            method="post"
+            action="/auth/freebuff/signout"
+            onSubmit={() => {
+              // Also end any password session in this browser.
+              void fetch('/api/auth/logout', { method: 'POST', headers: { accept: 'application/json' }, keepalive: true })
+            }}
+          >
+            <Button type="submit" variant="secondary" size="sm">
+              Sign out
+            </Button>
+          </form>
+        ) : (
+          <Button type="button" variant="secondary" size="sm" loading={signingOut} onClick={() => void signOut()}>
             Sign out
           </Button>
-        </form>
+        )}
       </div>
 
       <section className="mt-12">
@@ -143,6 +178,103 @@ export function Account() {
         )}
       </section>
     </Container>
+  )
+}
+
+// Signed-out account page: email + password first, Freebuff beside it.
+function SignedOut({ onSignedIn }: { onSignedIn: () => void }) {
+  const [mode, setMode] = useState<'signin' | 'register'>('signin')
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const creating = mode === 'register'
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      const response = await fetch(creating ? '/api/auth/register' : '/api/auth/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify(creating ? { name, email, password } : { email, password }),
+      })
+      const body = (await response.json().catch(() => ({}))) as { error?: string }
+      if (!response.ok) throw new Error(body.error ?? 'Could not sign you in. Please try again.')
+      onSignedIn()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not sign you in. Please try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function switchMode(next: 'signin' | 'register') {
+    setMode(next)
+    setError('')
+  }
+
+  return (
+    <div className="mt-8">
+      <form onSubmit={submit} className="rounded-card border border-line bg-surface p-6 text-left sm:p-7">
+        <h2 className="font-display text-[26px]">{creating ? 'Create an account' : 'Sign in with email'}</h2>
+        <div className="mt-5 flex flex-col gap-4">
+          {creating && (
+            <label className="block">
+              <span className="mb-1.5 block text-[13px] font-medium">Name</span>
+              <input className={inputClass} type="text" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" maxLength={120} />
+            </label>
+          )}
+          <label className="block">
+            <span className="mb-1.5 block text-[13px] font-medium">Email</span>
+            <input className={inputClass} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+          </label>
+          <label className="block">
+            <span className="mb-1.5 block text-[13px] font-medium">Password</span>
+            <input
+              className={inputClass}
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete={creating ? 'new-password' : 'current-password'}
+              minLength={creating ? 8 : undefined}
+              maxLength={200}
+            />
+            {creating && <span className="mt-1.5 block text-[12px] text-faint">At least 8 characters.</span>}
+          </label>
+        </div>
+        {error && (
+          <p role="alert" className="mt-4 text-[14px] text-accent">
+            {error}
+          </p>
+        )}
+        <Button type="submit" size="lg" loading={busy} className="mt-5 w-full">
+          {creating ? 'Create account' : 'Sign in'}
+        </Button>
+        <p className="mt-4 text-center text-[14px] text-muted">
+          {creating ? 'Already have an account?' : 'New to Atelier?'}{' '}
+          <button type="button" className="font-medium text-fg underline underline-offset-4" onClick={() => switchMode(creating ? 'signin' : 'register')}>
+            {creating ? 'Sign in' : 'Create an account'}
+          </button>
+        </p>
+      </form>
+
+      <div className="my-6 flex items-center gap-4 text-[13px] text-faint">
+        <span className="h-px flex-1 bg-line" />
+        or
+        <span className="h-px flex-1 bg-line" />
+      </div>
+
+      <div className="text-center">
+        <ButtonAnchor href="/auth/freebuff/signin?returnTo=%2Faccount" size="lg" variant="secondary" className="w-full sm:w-auto">
+          Sign in with Freebuff
+        </ButtonAnchor>
+        <p className="mt-4 text-[13px] text-faint">Google, GitHub or Apple through Freebuff. No password to remember.</p>
+      </div>
+    </div>
   )
 }
 

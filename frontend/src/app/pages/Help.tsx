@@ -1,4 +1,3 @@
-import { useFreebuffUser } from '@freebuff/auth/react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, useParams } from 'react-router'
 
@@ -6,6 +5,7 @@ import { FREE_SHIPPING_AT } from '../../../../shared/products'
 import { Button, Container, inputClass } from '../components/ui'
 import { money } from '../lib/cart'
 import { usePageTitle } from '../lib/usePageTitle'
+import { useAuth } from '../lib/auth'
 
 const topics = ['shipping', 'returns', 'size-guide', 'contact', 'privacy', 'terms'] as const
 type Topic = (typeof topics)[number]
@@ -115,7 +115,7 @@ function SizeGuide() {
 }
 
 function Contact() {
-  const { user } = useFreebuffUser()
+  const { user } = useAuth()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [message, setMessage] = useState('')

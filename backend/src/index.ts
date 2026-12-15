@@ -9,20 +9,38 @@ import {
   getAvatar,
   getOrderByReference,
   listOrders,
+  findCustomerIdByEmail,
+  findPasswordLogin,
+  getSessionCustomer,
   markOrderPaid,
+  registerPasswordCustomer,
+  removeSession,
+  resolveFreebuffCustomer,
   saveAvatar,
-  saveCustomer,
   saveMessage,
   saveOrder,
+  saveSession,
   saveSubscriber,
+  type CustomerUser,
   type StoredLine,
 } from './db'
 import { avatarPrefix, imageType, MAX_AVATAR_BYTES } from './files'
+import {
+  hashPassword,
+  hashToken,
+  newSessionToken,
+  readCookie,
+  SESSION_COOKIE,
+  SESSION_DAYS,
+  sessionCookie,
+  verifyPassword,
+} from './password'
 import { createCheckoutSession, retrieveCheckoutSession, verifyStripeSignature } from './stripe'
 
 // The Worker in front of the storefront. The catalogue is static data shipped
 // with the app; orders, profiles and the mailing list are stored in D1, photos
-// in R2, and accounts come from Sign in with Freebuff.
+// in R2. Accounts can sign in with Freebuff or with an email and password;
+// both kinds resolve to the same customer row, one per email address.
 type Env = {
   ASSETS: Fetcher
   DB: D1Database
@@ -57,28 +75,54 @@ async function currentUser(request: Request): Promise<FreebuffUser | null> {
   return auth.getUser(request)
 }
 
-export const app = new Hono<{ Bindings: Env; Variables: { user: FreebuffUser | null } }>()
+export const app = new Hono<{ Bindings: Env; Variables: { user: CustomerUser | null; provider: 'freebuff' | 'password' | null } }>()
 
 const smallBody = bodyLimit({ maxSize: 16 * 1024, onError: (c) => c.json({ error: 'Request is too large.' }, 413) })
 
 // JSON endpoints stay small; the photo upload gets its own, larger limit.
 app.use('/api/*', (c, next) => (c.req.path === '/api/me/avatar' ? next() : smallBody(c, next)))
 
-// Every API request starts by reading the signed-in customer. A signed-in
-// account is saved to D1 on the way through, with one row per Freebuff `sub`,
-// so the same account is never registered twice. The user is put on the
-// request context so each route does not check the session again.
+const ACCOUNT_ERROR = 'Accounts are not available right now.'
+
+// Every API request starts by reading the signed-in customer, either from the
+// Freebuff session or from the email/password session cookie. Freebuff
+// sign-ins are resolved to one customer row per account and per email, so the
+// same person is never registered twice. The user is put on the request
+// context so each route does not check the session again.
 app.use('/api/*', async (c, next) => {
-  const user = await currentUser(c.req.raw)
-  c.set('user', user)
-  if (user && c.env?.DB) {
-    try {
-      await saveCustomer(c.env.DB, user)
-    } catch (error) {
-      // A storage hiccup must not lock a customer out of the shop.
-      console.error('customer sign-in save failed', error instanceof Error ? error.message : error)
+  const db = c.env?.DB
+  let user: CustomerUser | null = null
+  let provider: 'freebuff' | 'password' | null = null
+
+  const freebuffUser = await currentUser(c.req.raw)
+  if (freebuffUser) {
+    provider = 'freebuff'
+    user = freebuffUser
+    if (db) {
+      try {
+        user = { ...freebuffUser, sub: await resolveFreebuffCustomer(db, freebuffUser) }
+      } catch (error) {
+        // A storage hiccup must not lock a customer out of the shop.
+        console.error('customer sign-in save failed', error instanceof Error ? error.message : error)
+      }
+    }
+  } else if (db) {
+    const token = readCookie(c.req.raw, SESSION_COOKIE)
+    if (token) {
+      try {
+        const customer = await getSessionCustomer(db, await hashToken(token), Date.now())
+        if (customer) {
+          user = customer
+          provider = 'password'
+        }
+      } catch (error) {
+        console.error('session lookup failed', error instanceof Error ? error.message : error)
+      }
     }
   }
+
+  c.set('user', user)
+  c.set('provider', provider)
   await next()
 })
 
@@ -88,6 +132,137 @@ app.get('/api/me', async (c) => {
   const user = c.get('user')
   c.header('Cache-Control', 'private, no-store')
   return user ? c.json({ user }) : c.json({ error: 'Sign in required.' }, 401)
+})
+
+// ---- Email and password accounts -------------------------------------------
+// Sign-up, sign-in and sign-out beside Sign in with Freebuff. One lower-cased
+// email can own only one customer row (enforced by a unique index in D1).
+
+let dummyHash: Promise<string> | undefined
+const failedLogins = new Map<string, { count: number; resetAt: number }>()
+const LOGIN_MAX_FAILURES = 10
+const LOGIN_WINDOW_MS = 10 * 60 * 1000
+
+function loginKey(c: { req: { header: (name: string) => string | undefined } }, email: string): string {
+  return `${(c.req.header('cf-connecting-ip') ?? 'local').slice(0, 64)}:${email}`
+}
+
+function blockedFromLogin(key: string): boolean {
+  const record = failedLogins.get(key)
+  if (!record) return false
+  if (record.resetAt <= Date.now()) {
+    failedLogins.delete(key)
+    return false
+  }
+  return record.count >= LOGIN_MAX_FAILURES
+}
+
+function noteLoginFailure(key: string): void {
+  const now = Date.now()
+  const record = failedLogins.get(key)
+  if (!record || record.resetAt <= now) failedLogins.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS })
+  else record.count += 1
+}
+
+function sessionHeaders(c: { env: Env; header: (name: string, value: string) => void }, token: string, maxAgeSeconds: number): void {
+  c.header('Set-Cookie', sessionCookie(token, maxAgeSeconds, c.env.APP_ORIGIN.startsWith('https://')))
+}
+
+async function beginPasswordSession(db: D1Database, c: { env: Env; header: (name: string, value: string) => void }, userId: string): Promise<void> {
+  const token = newSessionToken()
+  const maxAgeSeconds = SESSION_DAYS * 24 * 60 * 60
+  await saveSession(db, await hashToken(token), userId, Date.now() + maxAgeSeconds * 1000)
+  sessionHeaders(c, token, maxAgeSeconds)
+}
+
+app.post('/api/auth/register', async (c) => {
+  const body = await c.req.json<{ name?: unknown; email?: unknown; password?: unknown }>().catch(() => null)
+  const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : ''
+  const password = typeof body?.password === 'string' ? body.password : ''
+  const name = typeof body?.name === 'string' ? body.name.trim() : ''
+  if (!emailPattern.test(email)) return c.json({ error: 'Enter a valid email address.' }, 400)
+  if (password.length < 8) return c.json({ error: 'Use a password of at least 8 characters.' }, 400)
+  if (password.length > 200) return c.json({ error: 'Keep your password under 200 characters.' }, 400)
+  if (name.length > 120) return c.json({ error: 'Check your name.' }, 400)
+  if (!isSameOriginRequest(c.req.raw, c.env.APP_ORIGIN)) return c.json({ error: 'Request blocked.' }, 403)
+  const db = c.env?.DB
+  if (!db) return c.json({ error: ACCOUNT_ERROR }, 503)
+
+  const existsError = 'An account with this email already exists. Sign in instead.'
+  try {
+    if (await findCustomerIdByEmail(db, email)) return c.json({ error: existsError }, 409)
+    const id = `usr_${crypto.randomUUID()}`
+    await registerPasswordCustomer(db, { id, email, name: name || null, passwordHash: await hashPassword(password) })
+    await beginPasswordSession(db, c, id)
+    c.header('Cache-Control', 'private, no-store')
+    return c.json({ user: { sub: id, email, name: name || undefined }, provider: 'password' }, 201)
+  } catch (error) {
+    // The unique email index also stops two simultaneous sign-ups for one email.
+    if (String(error instanceof Error ? error.message : error).toUpperCase().includes('UNIQUE')) return c.json({ error: existsError }, 409)
+    console.error('account sign-up failed', error instanceof Error ? error.message : error)
+    return c.json({ error: 'Could not create your account. Please try again.' }, 503)
+  }
+})
+
+app.post('/api/auth/login', async (c) => {
+  const body = await c.req.json<{ email?: unknown; password?: unknown }>().catch(() => null)
+  const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : ''
+  const password = typeof body?.password === 'string' ? body.password : ''
+  if (!emailPattern.test(email)) return c.json({ error: 'Enter a valid email address.' }, 400)
+  if (!password || password.length > 200) return c.json({ error: 'Enter your password.' }, 400)
+  if (!isSameOriginRequest(c.req.raw, c.env.APP_ORIGIN)) return c.json({ error: 'Request blocked.' }, 403)
+  const db = c.env?.DB
+  if (!db) return c.json({ error: ACCOUNT_ERROR }, 503)
+
+  const wrongError = 'Email or password is wrong.'
+  const key = loginKey(c, email)
+  if (blockedFromLogin(key)) return c.json({ error: 'Too many tries. Wait 10 minutes and try again.' }, 429)
+
+  try {
+    const record = await findPasswordLogin(db, email)
+    if (!record) {
+      // Spend the same time as a real check so emails cannot be probed by timing.
+      dummyHash ??= hashPassword('not-a-real-password')
+      await verifyPassword(password, await dummyHash)
+      noteLoginFailure(key)
+      return c.json({ error: wrongError }, 401)
+    }
+    if (!(await verifyPassword(password, record.passwordHash))) {
+      noteLoginFailure(key)
+      return c.json({ error: wrongError }, 401)
+    }
+    failedLogins.delete(key)
+    await beginPasswordSession(db, c, record.userId)
+    c.header('Cache-Control', 'private, no-store')
+    return c.json({
+      user: {
+        sub: record.userId,
+        email: record.email,
+        name: record.name ?? undefined,
+        picture: record.picture ?? undefined,
+      },
+      provider: 'password',
+    })
+  } catch (error) {
+    console.error('account sign-in failed', error instanceof Error ? error.message : error)
+    return c.json({ error: 'Could not sign in right now. Please try again.' }, 503)
+  }
+})
+
+app.post('/api/auth/logout', async (c) => {
+  if (!isSameOriginRequest(c.req.raw, c.env.APP_ORIGIN)) return c.json({ error: 'Request blocked.' }, 403)
+  const token = readCookie(c.req.raw, SESSION_COOKIE)
+  const db = c.env?.DB
+  if (token && db) {
+    try {
+      await removeSession(db, await hashToken(token))
+    } catch (error) {
+      console.error('session sign-out failed', error instanceof Error ? error.message : error)
+    }
+  }
+  sessionHeaders(c, '', 0)
+  c.header('Cache-Control', 'private, no-store')
+  return c.json({ ok: true })
 })
 
 // The signed-in customer's own orders. Ownership comes from the session, never

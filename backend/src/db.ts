@@ -58,8 +58,8 @@ const schema: string[] = [
     email TEXT PRIMARY KEY,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   )`,
-  // One row per Freebuff account. user_id is the account's stable `sub`, so a
-  // second sign-in updates this row instead of creating another customer.
+  // One row per customer. Freebuff sign-ins keep the Freebuff `sub` as the
+  // key; password sign-ups get a `usr_...` key.
   `CREATE TABLE IF NOT EXISTS customers (
     user_id TEXT PRIMARY KEY,
     email TEXT,
@@ -67,6 +67,29 @@ const schema: string[] = [
     picture TEXT,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     last_sign_in_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  )`,
+  // One customer per lower-cased email. Freebuff sign-ins that arrive with an
+  // email already in this table are linked to that row, never inserted again.
+  `CREATE UNIQUE INDEX IF NOT EXISTS customers_email_unique ON customers (lower(email)) WHERE email IS NOT NULL`,
+  // Email and password logins. The password is stored only as a salted hash.
+  `CREATE TABLE IF NOT EXISTS password_logins (
+    user_id TEXT PRIMARY KEY,
+    password_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  )`,
+  // Maps a sign-in identity (Freebuff `sub` or password email) to a customer.
+  `CREATE TABLE IF NOT EXISTS logins (
+    method TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    PRIMARY KEY (method, subject)
+  )`,
+  // Password sign-in sessions. Only a hash of the cookie token is stored.
+  `CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
   )`,
   // Messages sent from the contact page. A signed-in customer's `sub` is kept
   // with the message so support can see who wrote in.
@@ -299,23 +322,155 @@ export interface SignedInUser {
   picture?: string
 }
 
-// Records a sign-in. The insert is keyed on the Freebuff account id, so a
-// repeated sign-in updates the same row; created_at is kept from the first
-// sign-in and last_sign_in_at is refreshed.
-export async function saveCustomer(db: D1Database, user: SignedInUser): Promise<void> {
+export interface CustomerUser {
+  sub: string
+  email?: string
+  name?: string
+  picture?: string
+}
+
+function cleanEmail(value: string | null | undefined): string | null {
+  const email = value?.trim().toLowerCase()
+  return email ? email : null
+}
+
+export async function findCustomerIdByEmail(db: D1Database, email: string): Promise<string | null> {
   await ensureSchema(db)
+  const row = await db
+    .prepare('SELECT user_id FROM customers WHERE lower(email) = ?')
+    .bind(cleanEmail(email))
+    .first<{ user_id: string }>()
+  return row?.user_id ?? null
+}
+
+// Resolves a Freebuff sign-in to a customer row and returns that row's id.
+//   - A known Freebuff account maps to the same customer every time.
+//   - A new Freebuff account with an email that already has a customer is
+//     linked to that customer, so one email never has two accounts.
+//   - Any other new account gets the Freebuff `sub` as its customer id.
+export async function resolveFreebuffCustomer(db: D1Database, user: SignedInUser): Promise<string> {
+  await ensureSchema(db)
+  const email = cleanEmail(user.email)
+  const linked = await db
+    .prepare('SELECT user_id FROM logins WHERE method = ? AND subject = ?')
+    .bind('freebuff', user.sub)
+    .first<{ user_id: string }>()
+
+  let userId = linked?.user_id ?? null
+  if (!userId) {
+    let candidate = (email ? await findCustomerIdByEmail(db, email) : null) ?? user.sub
+    if (candidate === user.sub) {
+      try {
+        await db
+          .prepare(
+            `INSERT INTO customers (user_id, email, name, picture) VALUES (?, ?, ?, ?)
+             ON CONFLICT(user_id) DO NOTHING`,
+          )
+          .bind(candidate, email, user.name ?? null, user.picture ?? null)
+          .run()
+      } catch (error) {
+        // A concurrent sign-up may have claimed this email first. Link to it.
+        const existing = email ? await findCustomerIdByEmail(db, email) : null
+        if (!existing) throw error
+        candidate = existing
+      }
+    }
+    userId = candidate
+    await db
+      .prepare(`INSERT INTO logins (method, subject, user_id) VALUES ('freebuff', ?, ?) ON CONFLICT(method, subject) DO NOTHING`)
+      .bind(user.sub, userId)
+      .run()
+    // First Freebuff sign-in for an existing email account: keep anything
+    // already stored under the raw Freebuff id with the same customer.
+    if (userId !== user.sub) {
+      await db
+        .batch([
+          db.prepare('UPDATE orders SET user_id = ? WHERE user_id = ?').bind(userId, user.sub),
+          db.prepare('UPDATE profiles SET user_id = ? WHERE user_id = ?').bind(userId, user.sub),
+          db.prepare('DELETE FROM customers WHERE user_id = ?').bind(user.sub),
+        ])
+        .catch(() => undefined)
+    }
+  }
+
   await db
     .prepare(
-      `INSERT INTO customers (user_id, email, name, picture)
-       VALUES (?, ?, ?, ?)
-       ON CONFLICT(user_id) DO UPDATE SET
-         email = excluded.email,
-         name = excluded.name,
-         picture = excluded.picture,
-         last_sign_in_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+      `UPDATE customers SET name = COALESCE(?, name), picture = COALESCE(?, picture),
+         last_sign_in_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       WHERE user_id = ?`,
     )
-    .bind(user.sub, user.email ?? null, user.name ?? null, user.picture ?? null)
+    .bind(user.name ?? null, user.picture ?? null, userId)
     .run()
+  if (email) {
+    try {
+      await db.prepare('UPDATE customers SET email = ? WHERE user_id = ?').bind(email, userId).run()
+    } catch {
+      // The new Freebuff email belongs to another customer; keep the old one.
+    }
+  }
+  return userId
+}
+
+export async function registerPasswordCustomer(
+  db: D1Database,
+  input: { id: string; email: string; name: string | null; passwordHash: string },
+): Promise<void> {
+  await ensureSchema(db)
+  const email = cleanEmail(input.email)
+  await db.batch([
+    db.prepare('INSERT INTO customers (user_id, email, name) VALUES (?, ?, ?)').bind(input.id, email, input.name),
+    db.prepare('INSERT INTO password_logins (user_id, password_hash) VALUES (?, ?)').bind(input.id, input.passwordHash),
+    db.prepare(`INSERT INTO logins (method, subject, user_id) VALUES ('password', ?, ?)`).bind(email, input.id),
+  ])
+}
+
+export async function findPasswordLogin(
+  db: D1Database,
+  email: string,
+): Promise<{ userId: string; email: string; name: string | null; picture: string | null; passwordHash: string } | null> {
+  await ensureSchema(db)
+  const row = await db
+    .prepare(
+      `SELECT c.user_id, c.email, c.name, c.picture, p.password_hash
+       FROM password_logins p JOIN customers c ON c.user_id = p.user_id
+       WHERE lower(c.email) = ?`,
+    )
+    .bind(cleanEmail(email))
+    .first<{ user_id: string; email: string; name: string | null; picture: string | null; password_hash: string }>()
+  if (!row) return null
+  return { userId: row.user_id, email: row.email, name: row.name, picture: row.picture, passwordHash: row.password_hash }
+}
+
+export async function saveSession(db: D1Database, tokenHash: string, userId: string, expiresAt: number): Promise<void> {
+  await ensureSchema(db)
+  await db.batch([
+    db.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(Date.now()),
+    db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').bind(tokenHash, userId, expiresAt),
+  ])
+}
+
+export async function getSessionCustomer(db: D1Database, tokenHash: string, now: number): Promise<CustomerUser | null> {
+  await ensureSchema(db)
+  const row = await db
+    .prepare(
+      `SELECT c.user_id, c.email, c.name, c.picture
+       FROM sessions s JOIN customers c ON c.user_id = s.user_id
+       WHERE s.token_hash = ? AND s.expires_at > ?`,
+    )
+    .bind(tokenHash, now)
+    .first<{ user_id: string; email: string | null; name: string | null; picture: string | null }>()
+  if (!row) return null
+  return {
+    sub: row.user_id,
+    email: row.email ?? undefined,
+    name: row.name ?? undefined,
+    picture: row.picture ?? undefined,
+  }
+}
+
+export async function removeSession(db: D1Database, tokenHash: string): Promise<void> {
+  await ensureSchema(db)
+  await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(tokenHash).run()
 }
 
 export async function saveMessage(db: D1Database, message: { id: string; userId: string | null; name: string | null; email: string; body: string }): Promise<void> {

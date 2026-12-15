@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test'
 import { imageType } from '../backend/src/files'
+import { hashPassword, hashToken, newSessionToken, verifyPassword } from '../backend/src/password'
 import { app } from '../backend/src/index'
 
-const routes = ['/api/orders', '/api/newsletter', '/api/contact']
+const routes = ['/api/orders', '/api/newsletter', '/api/contact', '/api/auth/register', '/api/auth/login']
 
 test('malformed public form input is rejected with JSON rather than a server error', async () => {
   for (const route of routes) {
@@ -44,4 +45,24 @@ test('oversized requests and unknown API routes never fall through to HTML', asy
   const missing = await app.request('https://example.test/api/missing')
   expect(missing.status).toBe(404)
   expect((await missing.json()).error).toBeString()
+})
+
+test('passwords are salted, hashed and checked without storing the password', async () => {
+  const first = await hashPassword('correct horse battery')
+  const second = await hashPassword('correct horse battery')
+  expect(first).not.toBe(second)
+  expect(first).not.toInclude('correct horse battery')
+  expect(await verifyPassword('correct horse battery', first)).toBe(true)
+  expect(await verifyPassword('wrong password', first)).toBe(false)
+  expect(await verifyPassword('correct horse battery', 'plain-text')).toBe(false)
+})
+
+test('session tokens are random and stored only as a hash', async () => {
+  const first = newSessionToken()
+  const second = newSessionToken()
+  expect(first).not.toBe(second)
+  expect(first.length).toBeGreaterThanOrEqual(40)
+  const hashed = await hashToken(first)
+  expect(hashed).not.toBe(first)
+  expect(hashed).toMatch(/^[0-9a-f]{64}$/)
 })

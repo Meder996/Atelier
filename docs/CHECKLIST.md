@@ -30,11 +30,17 @@ with what Atelier has now.
 - [x] Request size limits and JSON errors for bad input
 
 **Accounts and data**
-- [x] Sign in with Freebuff (Google, GitHub or Apple; no passwords)
-- [x] Sign out
-- [x] Sign-in details saved to the database: one `customers` row per Freebuff
-      account (`sub` is the key), so a repeat sign-in updates the row and never
-      creates a second customer
+- [x] Create an account and sign in with email and password (salted PBKDF2
+      hash, random session token stored as a hash, 30 day cookie)
+- [x] Sign in with Freebuff (Google, GitHub or Apple)
+- [x] Sign out of both kinds of account
+- [x] One email has one customer account: a unique index on the lower-cased
+      email refuses a second password sign-up, and a Freebuff sign-in with an
+      existing email links to that customer instead of adding a row
+- [x] Sign-in details saved in the database (name, email, last sign-in time)
+- [x] Login throttled after 10 wrong passwords (10 minute wait)
+- [ ] Password reset by email (needs an email sender; not built yet)
+- [ ] Email address confirmation on sign-up (needs an email sender)
 - [x] Account page with order history and paid / awaiting payment badges
 - [x] Profile photo upload, replace and remove (R2, per-account folder,
       magic-byte type check, 4 MB limit)

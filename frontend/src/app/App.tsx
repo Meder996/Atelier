@@ -5,6 +5,7 @@ import { BrowserRouter, Route, Routes, useLocation } from 'react-router'
 import { CartDrawer } from './components/CartDrawer'
 import { Footer } from './components/Footer'
 import { Nav } from './components/Nav'
+import { AuthProvider } from './lib/auth'
 import { CartProvider } from './lib/cart'
 import { About } from './pages/About'
 import { Account } from './pages/Account'
@@ -54,13 +55,15 @@ function Pages() {
 export function App() {
   return (
     <BrowserRouter>
-      <CartProvider>
-        <ScrollToTop />
-        <Nav />
-        <Pages />
-        <Footer />
-        <CartDrawer />
-      </CartProvider>
+      <AuthProvider>
+        <CartProvider>
+          <ScrollToTop />
+          <Nav />
+          <Pages />
+          <Footer />
+          <CartDrawer />
+        </CartProvider>
+      </AuthProvider>
     </BrowserRouter>
   )
 }
