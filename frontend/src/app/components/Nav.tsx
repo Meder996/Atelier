@@ -18,11 +18,10 @@ const links = [
 
 export function Logo({ className }: { className?: string }) {
   return (
-    <Link to="/" className={cx('inline-flex items-center gap-2', className)}>
-      <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden>
-        <path d="M12 3.5a2 2 0 0 1 2 2c0 1.2-.7 1.8-.7 2.6h5.2L21 20H3L5.5 8.1h5.2c0-.8-.7-1.4-.7-2.6a2 2 0 0 1 2-2z" />
+    <Link to="/" aria-label="Atelier home" className={cx('inline-flex items-center', className)}>
+      <svg viewBox="0 10 64 42" className="h-9 w-auto" fill="none" stroke="currentColor" strokeWidth="4" aria-hidden>
+        <path d="M5 30h10M8 45V23q0-8 10-7M22 27h14m-14 9h14M43 21l13 10.5L43 42" />
       </svg>
-      <span className="font-display text-[24px] leading-none">Atelier</span>
     </Link>
   )
 }

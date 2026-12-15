@@ -12,16 +12,18 @@ export type AuthProviderName = 'freebuff' | 'password'
 interface AuthValue {
   user: AuthUser | null
   provider: AuthProviderName | null
+  freebuffEnabled: boolean
   isLoading: boolean
   /** Ask the server again who is signed in (after login, sign-up or sign-out). */
-  refresh: () => Promise<void>
+  refresh: () => Promise<AuthUser | null>
 }
 
 const AuthContext = createContext<AuthValue>({
   user: null,
   provider: null,
+  freebuffEnabled: false,
   isLoading: true,
-  refresh: async () => undefined,
+  refresh: async () => null,
 })
 
 // Both sign-in methods end in the same server session check (/api/me):
@@ -29,22 +31,26 @@ const AuthContext = createContext<AuthValue>({
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null)
   const [provider, setProvider] = useState<AuthProviderName | null>(null)
+  const [freebuffEnabled, setFreebuffEnabled] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
 
   const refresh = useCallback(async () => {
     try {
       const response = await fetch('/api/me', { headers: { accept: 'application/json' }, cache: 'no-store' })
-      const body = (await response.json().catch(() => ({}))) as { user?: AuthUser; provider?: AuthProviderName }
+      const body = (await response.json().catch(() => ({}))) as { user?: AuthUser; provider?: AuthProviderName; freebuffEnabled?: boolean }
+      setFreebuffEnabled(body.freebuffEnabled === true)
       if (!response.ok || !body.user) {
         setUser(null)
         setProvider(null)
-        return
+        return null
       }
       setUser(body.user)
       setProvider(body.provider ?? null)
+      return body.user
     } catch {
       setUser(null)
       setProvider(null)
+      return null
     } finally {
       setIsLoading(false)
     }
@@ -54,7 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void refresh()
   }, [refresh])
 
-  const value = useMemo(() => ({ user, provider, isLoading, refresh }), [user, provider, isLoading, refresh])
+  const value = useMemo(() => ({ user, provider, freebuffEnabled, isLoading, refresh }), [user, provider, freebuffEnabled, isLoading, refresh])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 
