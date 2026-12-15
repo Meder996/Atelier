@@ -1,0 +1,33 @@
+# Render blueprint for Atelier.
+# It runs the same Hono app as the Freebuff Sites build, with SQLite and a
+# disk folder in place of Cloudflare D1 and R2. See docs/RENDER.md.
+services:
+  - type: web
+    name: atelier
+    runtime: node
+    plan: starter
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm run start:render
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: DATA_DIR
+        value: /var/data
+      - key: FREEBUFF_ISSUER
+        value: https://freebuff.com/oidc
+      # Optional. Leave empty to use the Render URL. Set it when you add a
+      # custom domain, for example https://shop.example.com.
+      - key: APP_ORIGIN
+        sync: false
+      # Optional. Freebuff sign-in only works if this client accepts the
+      # Render callback URL. Email and password sign-in works without it.
+      - key: FREEBUFF_CLIENT_ID
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+    disk:
+      name: atelier-data
+      mountPath: /var/data
+      sizeGB: 1

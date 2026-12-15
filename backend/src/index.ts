@@ -41,7 +41,7 @@ import { createCheckoutSession, retrieveCheckoutSession, verifyStripeSignature }
 // with the app; orders, profiles and the mailing list are stored in D1, photos
 // in R2. Accounts can sign in with Freebuff or with an email and password;
 // both kinds resolve to the same customer row, one per email address.
-type Env = {
+export type Env = {
   ASSETS: Fetcher
   DB: D1Database
   FILES: R2Bucket
@@ -507,10 +507,18 @@ app.all('/api/*', (c) => c.json({ error: 'Not found.' }, 404))
 
 app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw))
 
+// One request handler for both runtimes. Freebuff sign-in is optional: when no
+// client ID is set (for example on Render), the shop still serves pages and
+// email/password accounts, and /auth/freebuff/* is simply not mounted.
+export function handlerFor(env: Env): (request: Request) => Promise<Response> {
+  if (!env.FREEBUFF_CLIENT_ID) return async (request) => app.fetch(request, env)
+  // Sign in with Freebuff serves /auth/freebuff/* before the app sees anything.
+  wrapped ??= authFor(env).wrap((req: Request, bound: Env) => app.fetch(req, bound))
+  return (request) => wrapped!(request, env)
+}
+
 export default {
   fetch(request: Request, env: Env) {
-    // Sign in with Freebuff serves /auth/freebuff/* before the app sees anything.
-    wrapped ??= authFor(env).wrap((req: Request, bound: Env) => app.fetch(req, bound))
-    return wrapped(request, env)
+    return handlerFor(env)(request)
   },
 }

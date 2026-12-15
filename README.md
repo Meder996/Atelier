@@ -14,12 +14,14 @@ frontend/            The website (React + Vite)
   src/app/           Screens, components and client logic
   src/main.tsx       Browser entry point
   src/styles.css     Design tokens and base styles
-backend/             The API (Cloudflare Worker with Hono)
+backend/             The API (Hono; runs as a Worker or a Node server)
   src/index.ts       Routes: accounts, orders, payments, photos, contact,
                      newsletter and the Stripe webhook
   src/db.ts          D1 schema (created on first use) and queries
   src/files.ts       Photo checks and per-account storage keys (R2)
   src/stripe.ts      Stripe REST calls and webhook signature check
+  src/node.ts        Node entry for Render (SQLite + disk in place of D1 + R2)
+  src/node/          SQLite, disk storage and static file adapters
 shared/products.ts   The catalogue: products, prices, categories and photos.
                      Both sides read it. The server prices every order here,
                      never from the browser.
@@ -29,7 +31,10 @@ scripts/postbuild.mjs  Copies photos into the build and cleans the output
 tests/api.test.ts    API checks (bun test)
 deploy.json          Freebuff Sites manifest for the built site
 wrangler.jsonc       Worker entry, bindings and local D1/R2 setup
+render.yaml          Render blueprint (Node service, SQLite disk, secrets)
+.node-version        Node version for Render
 docs/DEPLOY.md       How to deploy the front end and backend together
+docs/RENDER.md       How to deploy the same app on Render
 docs/CHECKLIST.md    What is done and what a real shop still needs
 ```
 
@@ -100,6 +105,12 @@ picker. Replacing or removing a photo deletes the old object.
 
 ## Deploy
 
-See [`docs/DEPLOY.md`](docs/DEPLOY.md) for the full steps for the front end,
-the backend and every binding and secret. In short: run `bun run build`, then
-deploy the built site (manifest in `deploy.json`) with Freebuff Sites.
+Two ways to run the same app:
+
+- **Freebuff Sites (Cloudflare Worker, D1, R2):** see
+  [`docs/DEPLOY.md`](docs/DEPLOY.md). In short: run `bun run build`, then
+  deploy the built site (manifest in `deploy.json`) with Freebuff Sites.
+- **Render (Node, SQLite, disk):** see [`docs/RENDER.md`](docs/RENDER.md).
+  Push the repo, create a Blueprint from `render.yaml`, then add the Stripe
+  secrets. The Node server is `backend/src/node.ts`; run it locally with
+  `bun run build` then `bun run start:render`.
