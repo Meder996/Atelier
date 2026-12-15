@@ -58,8 +58,8 @@ export function Checkout() {
   return (
     <Container className="pt-10 sm:pt-14">
       <h1 className="font-display text-[44px] sm:text-[56px]">Checkout</h1>
-      <div className="mt-8 grid gap-12 lg:grid-cols-[1fr_420px] lg:gap-20">
-        <form onSubmit={submit} className="flex flex-col gap-10">
+      <div className="mt-8 grid grid-cols-1 gap-12 lg:grid-cols-[1fr_420px] lg:gap-20">
+        <form onSubmit={submit} className="min-w-0 flex flex-col gap-10 [overflow-wrap:anywhere]">
           <section>
             <h2 className="text-[16px] font-medium">Contact</h2>
             <Field label="Email" className="mt-4 block">
@@ -77,14 +77,14 @@ export function Checkout() {
           ) : (
             <div className="rounded-card border border-line bg-surface p-5">
               <p className="text-[15px] font-medium">Sign in to place your order</p>
-              <p className="mt-1 text-[14px] text-muted">Orders are saved to your account, so you can find them again and never retype your details. Use your email and password, or Freebuff.</p>
+              <p className="mt-1 text-[14px] text-muted">Orders are saved to your account, so you can find them again and never retype your details.</p>
               <ButtonLink to="/account?returnTo=%2Fcheckout" className="mt-4">
                 Sign in or create an account
               </ButtonLink>
             </div>
           )}
 
-          {state === 'error' && <p className="text-[14px] text-accent">{error}</p>}
+          {state === 'error' && <p role="alert" className="text-[14px] text-accent">{error}</p>}
           <Button type="submit" size="lg" loading={state === 'sending'} disabled={!user} className="w-full sm:w-auto">
             {state === 'sending' ? 'Opening secure payment' : `Pay ${money(total)}`}
           </Button>

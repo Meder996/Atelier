@@ -110,7 +110,7 @@ export function Account() {
           <div>
             <p className="text-[14px] text-muted">Account</p>
             <h1 className="font-display mt-2 text-[44px] sm:text-[56px]">Hello, {user.name?.split(' ')[0] || 'there'}</h1>
-            {user.email && <p className="mt-2 text-[14px] text-muted">{user.email}</p>}
+            {user.email && <p className="mt-2 text-[14px] text-muted [overflow-wrap:anywhere]">{user.email}</p>}
           </div>
         </div>
         {provider === 'freebuff' ? (
