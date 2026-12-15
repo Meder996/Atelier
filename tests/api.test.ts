@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
-import { imageType } from '../src/worker/files'
-import { app } from '../src/worker/index'
+import { imageType } from '../backend/src/files'
+import { app } from '../backend/src/index'
 
-const routes = ['/api/orders', '/api/newsletter']
+const routes = ['/api/orders', '/api/newsletter', '/api/contact']
 
 test('malformed public form input is rejected with JSON rather than a server error', async () => {
   for (const route of routes) {

@@ -8,7 +8,3 @@ APP_ORIGIN=http://localhost:3000
 # both values belong in Sites -> Secrets for the deployed environments.
 STRIPE_SECRET_KEY=sk_test_...
 STRIPE_WEBHOOK_SECRET=whsec_...
-
-# Prisma Postgres connection string for the mailing list. Wrangler reads this
-# file for local dev; the deployed Worker gets DATABASE_URL as a secret.
-DATABASE_URL=

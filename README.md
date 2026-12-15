@@ -1,76 +1,91 @@
 # Atelier
 
-An editorial clothing storefront for women and men: home page with hero, new
-arrivals, departments, categories and bestsellers; a shop page with department
-(women / men / unisex), category, size, colour and price filters plus sorting;
-product pages with size and colour selection, quantity and an accordion; a
-slide-out bag with free-shipping progress; and a demo checkout with an order
-confirmation. The bag persists in the browser.
+An editorial clothing store for women and men. The shop has a full catalogue,
+filters and search, colourway photos, a persistent bag, Stripe Checkout, saved
+orders and cash-free accounts with Sign in with Freebuff, profile photos in
+file storage, a mailing list and help pages.
+
+## Folders
+
+```
+frontend/            The website (React + Vite)
+  index.html         Page shell
+  public/            Favicon and other small static files
+  src/app/           Screens, components and client logic
+  src/main.tsx       Browser entry point
+  src/styles.css     Design tokens and base styles
+backend/             The API (Cloudflare Worker with Hono)
+  src/index.ts       Routes: accounts, orders, payments, photos, contact,
+                     newsletter and the Stripe webhook
+  src/db.ts          D1 schema (created on first use) and queries
+  src/files.ts       Photo checks and per-account storage keys (R2)
+  src/stripe.ts      Stripe REST calls and webhook signature check
+shared/products.ts   The catalogue: products, prices, categories and photos.
+                     Both sides read it. The server prices every order here,
+                     never from the browser.
+photos/              All shop photos, grouped by department:
+  women/  men/  accessories/  editorial/
+scripts/postbuild.mjs  Copies photos into the build and cleans the output
+tests/api.test.ts    API checks (bun test)
+deploy.json          Freebuff Sites manifest for the built site
+wrangler.jsonc       Worker entry, bindings and local D1/R2 setup
+docs/DEPLOY.md       How to deploy the front end and backend together
+docs/CHECKLIST.md    What is done and what a real shop still needs
+```
 
 ## Run it
 
 ```sh
 bun install
-bun run dev        # http://localhost:5173
-bun run build      # dist/client (assets) + dist/store/index.js (Worker)
+bun run dev          # front end + API together (Vite prints the local URL)
+bun run typecheck    # TypeScript, no output on success
+bun test tests       # API checks
+bun run build        # dist/client (site + photos), dist/atelier/index.js (API)
 ```
 
-## Make it yours
+The front end and the backend run as one app in development: Vite serves the
+pages and `/photos/...`, and sends `/api/*` and `/auth/*` to the Worker.
 
-- `src/data/products.ts` is the catalogue: products, departments, categories,
-  sizes, colourways, prices and copy. Images live in `public/images/clothing`.
-- `src/app/pages/*` are the screens; `src/app/components/*` the pieces
-  (nav, bag drawer, product card, footer, primitives).
-- `src/styles.css` holds the tokens: cream canvas, ink text, a single
-  terracotta accent, Instrument Serif for display type and Inter for the rest.
-  Everything rounded is a squircle via `corner-shape`; true circles use `.round`.
-- `src/worker/index.ts` handles `/api/orders` and `/api/newsletter`.
-  `src/worker/db.ts` holds the D1 schema (created on first use) and the
-  queries. Orders are saved against the signed-in customer's `sub`, and the
-  price of every line is re-read from `src/data/products.ts` on the server.
+## Photos
 
-## Accounts and orders
+Shop photos live in `photos/` at the repository root, not inside the front-end
+source. Put a new image in the folder for its department and use its path in
+`shared/products.ts` or a page:
 
-Sign in uses Sign in with Freebuff (`@freebuff/auth`), so there are no
-passwords or secrets to configure. Locally, copy `.dev.vars.example` to
-`.dev.vars` and fill in the development client ID; Freebuff Sites injects the
-production values on deploy. A D1 binding named `DB` is all the storage the
-shop needs. `/account` lists the signed-in customer's orders, and placing an
-order requires sign-in.
+- `photos/women/dresses.jpg` is served as `/photos/women/dresses.jpg`
+- `photos/men/shirts.jpg` is served as `/photos/men/shirts.jpg`
+- `photos/accessories/bags.jpg` is served as `/photos/accessories/bags.jpg`
+- `photos/editorial/hero.jpg` is served as `/photos/editorial/hero.jpg`
 
-## Files
+`vite.config.ts` serves this folder in development and
+`scripts/postbuild.mjs` copies it to `dist/client/photos` for production, so no
+other file needs to change when you add a photo.
 
-Customer photos go to the `FILES` R2 bucket, not into the database. Keys look
-like `avatars/<hash of the customer's sub>/<uuid>.<ext>`, so one account can
-never read or replace another account's uploads. `POST /api/me/avatar` takes
-the raw image (4 MB at most), decides the type from the bytes — JPEG, PNG or
-WebP — writes the object and remembers its key in the `profiles` table.
-`GET /api/me/avatar` serves the signed-in customer's own photo and
-`DELETE /api/me/avatar` removes both the object and the row. The account page
-has the picker. Locally the binding is `atelier-local-files`; Freebuff Sites
-attaches its own `FILES` bucket on deploy.
+Customer profile photos are different: they are uploads, kept per account in
+Cloudflare R2 (the `FILES` binding). `POST /api/me/avatar` accepts the raw
+image (JPEG, PNG or WebP, 4 MB at most), checks the bytes rather than the file
+name and writes it under `avatars/<account hash>/`. The account page has the
+picker. Replacing or removing a photo deletes the old object.
 
-## Payments
+## Accounts, orders and data
 
-`POST /api/orders` prices the bag on the server, creates a Stripe Checkout
-Session (`mode=payment`, `price_data` from the catalogue, shipping as a fixed
-shipping option) and returns the Stripe URL to redirect to. The order row is
-written as `pending` only after Stripe accepts the session. On return,
-`GET /api/orders/confirm?session_id=…` asks Stripe for the session, checks it
-belongs to this customer's order, and flips the row to `paid` when
-`payment_status` is `paid` — the browser never marks an order paid itself.
+- **Accounts:** Sign in with Freebuff (`@freebuff/auth`). No passwords. The
+  Worker handles `/auth/freebuff/*` and reads the signed-in customer from the
+  session cookie. Production values are injected by Freebuff Sites; for local
+  work copy `.dev.vars.example` to `.dev.vars` and fill in the development
+  client ID.
+- **Database:** one D1 database (binding `DB`) holds orders, order lines,
+  profiles and the newsletter list. Tables are created on first use.
+- **Payments:** `POST /api/orders` prices the bag on the server, creates a
+  Stripe Checkout Session and saves the order as `pending`. On return,
+  `GET /api/orders/confirm` asks Stripe for the session and marks the order
+  `paid` only when Stripe says so. `POST /api/stripe/webhook` verifies the
+  Stripe signature and does the same if the customer closes the tab.
+- **Help:** Shipping, returns, size guide, contact, privacy and terms are pages
+  under `/help/...`. Contact messages are saved in D1.
 
-Set `STRIPE_SECRET_KEY` in Sites → Secrets for each environment; without it
-the order endpoint answers 503 rather than pretending to charge. Prices are
-in the catalogue, so no dashboard products or prices are needed. A Stripe
-webhook is also wired up: `POST /api/stripe/webhook` verifies the
-`Stripe-Signature` header (HMAC-SHA256 over `timestamp.payload`, 5 minute
-tolerance) before marking the order paid, so a payment still lands if the
-customer closes the tab. Set `STRIPE_WEBHOOK_SECRET` in Sites → Secrets and
-point a Stripe endpoint at `https://<site>/api/stripe/webhook` for
-`checkout.session.completed` and `checkout.session.async_payment_succeeded`.
+## Deploy
 
-## Deploy with Freebuff Sites
-
-`deploy.json` points at the build output. After `bun run build`, deploy with
-the `sites_deploy` tool from this directory.
+See [`docs/DEPLOY.md`](docs/DEPLOY.md) for the full steps for the front end,
+the backend and every binding and secret. In short: run `bun run build`, then
+deploy the built site (manifest in `deploy.json`) with Freebuff Sites.

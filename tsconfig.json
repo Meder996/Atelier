@@ -16,7 +16,7 @@
     "noFallthroughCasesInSwitch": true,
     "types": ["vite/client", "@cloudflare/workers-types"],
     "baseUrl": ".",
-    "paths": { "@/*": ["src/*"] }
+    "paths": { "@/*": ["frontend/src/*"] }
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["frontend/src", "backend/src", "shared", "vite.config.ts"]
 }

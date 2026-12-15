@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "store",
-  "main": "src/worker/index.ts",
+  "name": "atelier",
+  "main": "backend/src/index.ts",
   "compatibility_date": "2026-09-29",
   "assets": {
     "binding": "ASSETS",
