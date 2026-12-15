@@ -6,6 +6,7 @@ import { FREE_SHIPPING_AT } from '../../../../shared/products'
 import { Button, ButtonLink, Container, inputClass } from '../components/ui'
 import { money, useCart } from '../lib/cart'
 import { useAuth } from '../lib/auth'
+import { errorMessage } from '../lib/errors'
 import { usePageTitle } from '../lib/usePageTitle'
 
 function Field({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
@@ -45,7 +46,7 @@ export function Checkout() {
         body: JSON.stringify({ email: email, items: cart.items.map((i) => ({ id: i.slug, size: i.size, color: i.color, quantity: i.quantity })) }),
       })
       const body = (await response.json()) as { reference?: string; url?: string; error?: string }
-      if (!response.ok || !body.url) throw new Error(body.error ?? 'Something went wrong.')
+      if (!response.ok || !body.url) throw new Error(errorMessage(body, 'Something went wrong.'))
       // Stripe Checkout takes over; the bag is cleared once the payment is confirmed.
       window.location.assign(body.url)
     } catch (err) {
@@ -146,7 +147,7 @@ export function OrderConfirmed() {
     fetch(`/api/orders/confirm?session_id=${encodeURIComponent(sessionId)}`)
       .then(async (response) => {
         const body = (await response.json()) as { paid?: boolean; error?: string }
-        if (!response.ok) throw new Error(body.error ?? 'Could not confirm the payment.')
+        if (!response.ok) throw new Error(errorMessage(body, 'Could not confirm the payment.'))
         if (cancelled) return
         if (body.paid) {
           clear()

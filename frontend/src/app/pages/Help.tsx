@@ -6,6 +6,7 @@ import { Button, Container, inputClass } from '../components/ui'
 import { money } from '../lib/cart'
 import { usePageTitle } from '../lib/usePageTitle'
 import { useAuth } from '../lib/auth'
+import { errorMessage } from '../lib/errors'
 
 const topics = ['shipping', 'returns', 'size-guide', 'contact', 'privacy', 'terms'] as const
 type Topic = (typeof topics)[number]
@@ -139,7 +140,7 @@ function Contact() {
         body: JSON.stringify({ name, email, message }),
       })
       const body = (await response.json().catch(() => ({}))) as { error?: string }
-      if (!response.ok) throw new Error(body.error ?? 'Could not send your message. Please try again.')
+      if (!response.ok) throw new Error(errorMessage(body, 'Could not send your message. Please try again.'))
       setState('done')
     } catch (err) {
       setState('error')

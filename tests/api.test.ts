@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { imageType } from '../backend/src/files'
 import { hashPassword, hashToken, newSessionToken, verifyPassword } from '../backend/src/password'
+import { errorMessage } from '../frontend/src/app/lib/errors'
 import { app } from '../backend/src/index'
 
 const routes = ['/api/orders', '/api/newsletter', '/api/contact', '/api/auth/register', '/api/auth/login']
@@ -65,4 +66,12 @@ test('session tokens are random and stored only as a hash', async () => {
   const hashed = await hashToken(first)
   expect(hashed).not.toBe(first)
   expect(hashed).toMatch(/^[0-9a-f]{64}$/)
+})
+
+test('error bodies always become readable text, never [object Object]', () => {
+  expect(errorMessage({ error: 'Sign in failed.' }, 'fallback')).toBe('Sign in failed.')
+  expect(errorMessage({ error: { message: 'Database is down.' } }, 'fallback')).toBe('Database is down.')
+  expect(errorMessage({ message: 'Server error' }, 'fallback')).toBe('Server error')
+  expect(errorMessage({ error: {} }, 'fallback')).toBe('fallback')
+  expect(errorMessage(undefined, 'fallback')).toBe('fallback')
 })

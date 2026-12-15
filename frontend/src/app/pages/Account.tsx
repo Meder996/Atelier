@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 
 import { Button, ButtonAnchor, ButtonLink, Container, inputClass } from '../components/ui'
 import { useAuth } from '../lib/auth'
+import { errorMessage } from '../lib/errors'
 import { money } from '../lib/cart'
 import { usePageTitle } from '../lib/usePageTitle'
 
@@ -50,7 +51,7 @@ export function Account() {
     fetch('/api/orders', { headers: { accept: 'application/json' } })
       .then(async (response) => {
         const body = (await response.json()) as { orders?: Order[]; error?: string }
-        if (!response.ok) throw new Error(body.error ?? 'Could not load your orders.')
+        if (!response.ok) throw new Error(errorMessage(body, 'Could not load your orders.'))
         if (!cancelled) setOrders(body.orders ?? [])
       })
       .catch((err: unknown) => {
@@ -202,7 +203,7 @@ function SignedOut({ onSignedIn }: { onSignedIn: () => void }) {
         body: JSON.stringify(creating ? { name, email, password } : { email, password }),
       })
       const body = (await response.json().catch(() => ({}))) as { error?: string }
-      if (!response.ok) throw new Error(body.error ?? 'Could not sign you in. Please try again.')
+      if (!response.ok) throw new Error(errorMessage(body, 'Could not sign you in. Please try again.'))
       onSignedIn()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not sign you in. Please try again.')
@@ -301,7 +302,7 @@ function AvatarPicker({ name }: { name: string }) {
     try {
       const response = await request()
       const body = (await response.json().catch(() => ({}))) as { error?: string }
-      if (!response.ok) throw new Error(body.error ?? 'Could not save your photo.')
+      if (!response.ok) throw new Error(errorMessage(body, 'Could not save your photo.'))
       setVersion((value) => value + 1)
       setMessage(done)
     } catch (error) {
