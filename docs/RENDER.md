@@ -1,46 +1,56 @@
-# Deploy Atelier on Render
+# Deploy Atelier on Render for free
 
-Render runs the shop as a normal Node web service. The same Hono app is used,
-with two swaps:
+Render's free web service costs $0. It has no disk, and its local files are
+lost when it sleeps or redeploys. So the shop keeps its data in a free Turso
+database instead. Turso speaks SQLite, so the same tables and queries work.
 
-| On Freebuff Sites / Cloudflare | On Render |
+| On Freebuff Sites / Cloudflare | On Render free |
 | --- | --- |
-| D1 database (`DB`) | SQLite file in `DATA_DIR` |
-| R2 bucket (`FILES`) | folder in `DATA_DIR` |
+| D1 database (`DB`) | Turso database |
+| R2 bucket (`FILES`) | `files` table in Turso |
 | Worker assets | `dist/client` served by the Node server |
 
 The files for this are `backend/src/node.ts`, `backend/src/node/` and
 `render.yaml`.
 
-## 1. Push the repo
+## What the free plans include
 
-The repo is https://github.com/Meder996/Atelier. Render deploys from `main`.
+- **Render free web service:** $0, 512 MB memory, 750 instance hours a month.
+  It sleeps after 15 minutes without traffic and wakes in about one minute.
+  No persistent disk.
+- **Turso free:** $0, no card, 100 databases, 5 GB storage, 500 million rows
+  read and 10 million rows written a month. Enough for a small shop.
 
-## 2. Create the service
+Render's free Postgres is not used because it expires 30 days after creation.
+
+## 1. Make a free Turso database
+
+1. Sign up at https://turso.tech (no card).
+2. Create a database, for example `atelier`.
+3. Copy its **URL** (starts with `libsql://`) and create a **database token**.
+   The Turso dashboard shows both under the database's connect details.
+
+## 2. Create the Render service
 
 1. In Render, choose **New → Blueprint**.
 2. Pick the `Meder996/Atelier` repo. Render reads `render.yaml`.
 3. Apply the blueprint. The first deploy starts automatically.
 
-The blueprint uses the **Starter** plan because the shop needs a persistent
-disk for the database and customer photos. A free service has no disk, so
-orders and photos would be lost on each deploy. To try it on the free plan,
-remove the `disk:` block and set `plan: free`, and accept that data is
-temporary.
-
-## 3. Set the secrets
+## 3. Set the environment
 
 Open the service → **Environment** and fill in:
 
 | Name | Value |
 | --- | --- |
-| `APP_ORIGIN` | Leave empty to use `https://<service>.onrender.com`, or set your custom domain |
+| `TURSO_DATABASE_URL` | The `libsql://...` URL from Turso |
+| `TURSO_AUTH_TOKEN` | The Turso database token |
 | `STRIPE_SECRET_KEY` | Your Stripe secret key (`sk_live_...` or `sk_test_...`) |
 | `STRIPE_WEBHOOK_SECRET` | The signing secret of the webhook below (`whsec_...`) |
+| `APP_ORIGIN` | Leave empty to use `https://<service>.onrender.com`, or set your custom domain |
 | `FREEBUFF_CLIENT_ID` | Optional, see the note below |
 
-`DATA_DIR` is set to `/var/data` by the blueprint. Do not change it unless you
-also change the disk mount path.
+Save, then redeploy. Without the two Turso values the shop still runs, but
+orders and photos are lost when the service restarts.
 
 ## 4. Stripe webhook
 
@@ -56,12 +66,14 @@ Listen for `checkout.session.completed` and
 
 ## 5. Check it
 
-- `https://<service>.onrender.com/api/health` returns `{"ok":true}`.
+- `https://<service>.onrender.com/api/health` returns `{"ok":true}`. The first
+  request after a sleep can take about a minute.
 - `/shop` shows the catalogue and `/photos/...` loads images.
 - Create an account on `/account` with an email and password, sign out, sign
   in again.
-- Add a photo on `/account`, then redeploy and check the photo is still there
-  (this proves the disk is mounted).
+- Add a photo on `/account`, then use Render → **Manual Deploy → Restart
+  service**. After it wakes, the account and photo should still be there.
+  This proves the data is in Turso, not on the lost disk.
 
 ## Sign in with Freebuff on Render
 
@@ -69,10 +81,9 @@ Email and password sign-in works on Render with no extra setup.
 
 Sign in with Freebuff uses the Freebuff OIDC client that was made for the
 Freebuff site. That client may only accept the Freebuff callback URL. If
-Freebuff rejects the Render callback, leave `FREEBUFF_CLIENT_ID` empty: the
-Freebuff button then does nothing useful, and customers use email and
-password. To keep both methods, use the Freebuff Sites deployment instead
-(see `docs/DEPLOY.md`).
+Freebuff rejects the Render callback, leave `FREEBUFF_CLIENT_ID` empty:
+customers then use email and password. To keep both methods, use the Freebuff
+Sites deployment instead (see `docs/DEPLOY.md`).
 
 ## Custom domain
 
@@ -82,12 +93,19 @@ password. To keep both methods, use the Freebuff Sites deployment instead
    same-origin checks use the right address.
 3. Update the Stripe webhook URL to the custom domain.
 
-## Notes
+## Limits and notes
 
-- The SQLite file is `DATA_DIR/atelier.sqlite`; uploads are in
-  `DATA_DIR/uploads`. Back up the disk from Render if you need a copy.
-- The Node server reads `PORT`, `DATA_DIR`, `APP_ORIGIN`,
-  `RENDER_EXTERNAL_URL`, `FREEBUFF_CLIENT_ID`, `FREEBUFF_ISSUER`,
-  `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`.
+- The free service sleeps after 15 minutes without traffic. The next visitor
+  waits about a minute. A paid service ($7/month) stays awake.
+- Turso stores the database and customer photos. The `files` table holds the
+  photo bytes, so there is no separate file service.
 - Run it locally with `bun run build` then
   `DATA_DIR=.data APP_ORIGIN=http://localhost:3000 bun run start:render`.
+  Add `TURSO_DATABASE_URL=file:.data/turso.db` to try the Turso code path
+  without a Turso account.
+- The Node server reads `PORT`, `DATA_DIR`, `APP_ORIGIN`,
+  `RENDER_EXTERNAL_URL`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`,
+  `FREEBUFF_CLIENT_ID`, `FREEBUFF_ISSUER`, `STRIPE_SECRET_KEY` and
+  `STRIPE_WEBHOOK_SECRET`.
+- Another free option is the existing Freebuff Sites deployment, which uses
+  Cloudflare's free D1 and R2. It is already live.
