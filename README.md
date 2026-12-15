@@ -33,8 +33,11 @@ deploy.json          Freebuff Sites manifest for the built site
 wrangler.jsonc       Worker entry, bindings and local D1/R2 setup
 render.yaml          Render blueprint (free Node service, Turso, secrets)
 .node-version        Node version for Render
+api/index.ts         Vercel serverless entry for the API
+vercel.json          Vercel build, rewrites and function settings
 docs/DEPLOY.md       How to deploy the front end and backend together
-docs/RENDER.md       How to deploy the same app on Render
+docs/RENDER.md       How to deploy the same app on Render for free
+docs/VERCEL.md       How to deploy the same app on Vercel
 docs/CHECKLIST.md    What is done and what a real shop still needs
 ```
 
@@ -115,3 +118,7 @@ Two ways to run the same app:
   database URL and token plus the Stripe secrets. The Node server is
   `backend/src/node.ts`; run it locally with `bun run build` then
   `bun run start:render`.
+- **Vercel (serverless, Turso):** see [`docs/VERCEL.md`](docs/VERCEL.md).
+  Import the repo in Vercel, add the Turso URL and token plus the Stripe
+  secrets, and deploy. Vercel serves the website and runs `api/index.ts` for
+  the API.

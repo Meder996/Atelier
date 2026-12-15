@@ -28,8 +28,9 @@ with what Atelier has now.
 - [x] Order confirmation page that asks Stripe before showing "paid"
 - [x] Same-origin check on state-changing requests
 - [x] Request size limits and JSON errors for bad input
-- [x] Render deploy files: `render.yaml`, Node server with SQLite and disk
-      storage, `.node-version`, and `docs/RENDER.md`
+- [x] Render deploy files: `render.yaml`, free Node server with Turso or
+      SQLite storage, `.node-version`, and `docs/RENDER.md`
+- [x] Vercel deploy files: `api/index.ts`, `vercel.json`, and `docs/VERCEL.md`
 
 **Accounts and data**
 - [x] Create an account and sign in with email and password (salted PBKDF2

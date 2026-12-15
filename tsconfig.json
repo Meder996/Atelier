@@ -18,5 +18,5 @@
     "baseUrl": ".",
     "paths": { "@/*": ["frontend/src/*"] }
   },
-  "include": ["frontend/src", "backend/src", "shared", "vite.config.ts"]
+  "include": ["frontend/src", "backend/src", "shared", "api", "vite.config.ts"]
 }
