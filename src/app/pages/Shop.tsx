@@ -3,23 +3,17 @@ import { SlidersHorizontal, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 
-import { products, type Category } from '../../data/products'
+import { allColours, allSizes, categories, departments, departmentLabel, products, type Department } from '../../data/products'
 import { ProductCard } from '../components/ProductCard'
 import { Button, Container } from '../components/ui'
 import { cx } from '../lib/cx'
 
-const categoryOptions: { key: Category; label: string }[] = [
-  { key: 'ceramics', label: 'Ceramics' },
-  { key: 'textiles', label: 'Textiles' },
-  { key: 'lighting', label: 'Lighting' },
-  { key: 'kitchen', label: 'Kitchen' },
-  { key: 'home', label: 'Home' },
-]
 const priceOptions = [
   { key: '', label: 'Any price' },
-  { key: '0-50', label: 'Under $50' },
-  { key: '50-100', label: '$50 to $100' },
-  { key: '100-', label: 'Over $100' },
+  { key: '0-75', label: 'Under $75' },
+  { key: '75-150', label: '$75 to $150' },
+  { key: '150-250', label: '$150 to $250' },
+  { key: '250-', label: 'Over $250' },
 ]
 const sortOptions = [
   { key: 'featured', label: 'Featured' },
@@ -31,7 +25,10 @@ const sortOptions = [
 export function Shop() {
   const [params, setParams] = useSearchParams()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const dept = params.get('dept') ?? ''
   const category = params.get('category') ?? ''
+  const size = params.get('size') ?? ''
+  const colour = params.get('colour') ?? ''
   const price = params.get('price') ?? ''
   const sort = params.get('sort') ?? 'featured'
 
@@ -42,7 +39,10 @@ export function Shop() {
   }
 
   const list = useMemo(() => {
-    let items = products.filter((p) => !category || p.category === category)
+    let items = products.filter((p) => !dept || p.department === dept)
+    if (category) items = items.filter((p) => p.category === category)
+    if (size) items = items.filter((p) => p.sizes.includes(size))
+    if (colour) items = items.filter((p) => p.colours.some((c) => c.name === colour))
     if (price) {
       const [min, max] = price.split('-').map((v) => (v === '' ? undefined : Number(v)))
       items = items.filter((p) => (min === undefined || p.price >= min) && (max === undefined || p.price < max))
@@ -52,21 +52,74 @@ export function Shop() {
     if (sort === 'new') items = [...items].sort((a, b) => (b.badge === 'New' ? 1 : 0) - (a.badge === 'New' ? 1 : 0))
     if (sort === 'featured') items = [...items].sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0))
     return items
-  }, [category, price, sort])
+  }, [dept, category, size, colour, price, sort])
 
-  const title = categoryOptions.find((c) => c.key === category)?.label ?? 'All products'
-  const activeCount = (category ? 1 : 0) + (price ? 1 : 0)
+  const inDepartment = useMemo(() => products.filter((p) => !dept || p.department === dept), [dept])
+  const title = category ? categories.find((c) => c.key === category)?.label ?? 'All clothing' : dept ? departmentLabel(dept) : 'All clothing'
+
+  const active: { key: string; value: string; label: string }[] = [
+    ...(dept ? [{ key: 'dept', value: dept, label: departmentLabel(dept) }] : []),
+    ...(category ? [{ key: 'category', value: category, label: categories.find((c) => c.key === category)?.label ?? category }] : []),
+    ...(size ? [{ key: 'size', value: size, label: `Size ${size}` }] : []),
+    ...(colour ? [{ key: 'colour', value: colour, label: colour }] : []),
+    ...(price ? [{ key: 'price', value: price, label: priceOptions.find((p) => p.key === price)?.label ?? price }] : []),
+  ]
 
   const filters = (
-    <div className="flex flex-col gap-8">
-      <FilterGroup label="Category">
-        {[{ key: '', label: 'Everything' }, ...categoryOptions].map((c) => (
-          <FilterOption key={c.key} active={category === c.key} onClick={() => update({ category: c.key })}>
-            {c.label}
-            <span className="ml-auto text-[12.5px] tabular-nums text-faint">{c.key ? products.filter((p) => p.category === c.key).length : products.length}</span>
+    <div className="flex flex-col gap-7">
+      <FilterGroup label="Department">
+        {[{ key: '', label: 'Everyone' }, ...departments.map((d) => ({ key: d.key as Department | '', label: d.label }))].map((d) => (
+          <FilterOption key={d.key} active={dept === d.key} onClick={() => update({ dept: d.key })}>
+            {d.label}
+            <span className="ml-auto text-[12.5px] tabular-nums text-faint">
+              {d.key ? products.filter((p) => p.department === d.key).length : products.length}
+            </span>
           </FilterOption>
         ))}
       </FilterGroup>
+
+      <FilterGroup label="Category">
+        {[{ key: '', label: 'All categories' }, ...categories.map((c) => ({ key: c.key as string, label: c.label }))].map((c) => (
+          <FilterOption key={c.key} active={category === c.key} onClick={() => update({ category: c.key })}>
+            {c.label}
+            <span className="ml-auto text-[12.5px] tabular-nums text-faint">
+              {c.key ? inDepartment.filter((p) => p.category === c.key).length : inDepartment.length}
+            </span>
+          </FilterOption>
+        ))}
+      </FilterGroup>
+
+      <FilterGroup label="Size">
+        <div className="mt-1 flex flex-wrap gap-1.5">
+          {allSizes.map((s) => (
+            <button
+              key={s}
+              type="button"
+              aria-pressed={size === s}
+              onClick={() => update({ size: size === s ? '' : s })}
+              className={cx(
+                'h-9 rounded-[11px] border px-3 text-[13px] transition-colors',
+                size === s ? 'border-fg bg-fg text-bg' : 'border-line-strong text-muted hover:border-fg hover:text-fg',
+              )}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+      </FilterGroup>
+
+      <FilterGroup label="Colour">
+        <ul className="mt-1 flex flex-col gap-0.5">
+          {allColours.map((c) => (
+            <FilterOption key={c.name} active={colour === c.name} onClick={() => update({ colour: colour === c.name ? '' : c.name })}>
+              <span className="round size-4 shrink-0 rounded-full border border-line-strong" style={{ background: c.hex }} />
+              {c.name}
+              <span className="ml-auto text-[12.5px] tabular-nums text-faint">{inDepartment.filter((p) => p.colours.some((x) => x.name === c.name)).length}</span>
+            </FilterOption>
+          ))}
+        </ul>
+      </FilterGroup>
+
       <FilterGroup label="Price">
         {priceOptions.map((p) => (
           <FilterOption key={p.key} active={price === p.key} onClick={() => update({ price: p.key })}>
@@ -89,7 +142,7 @@ export function Shop() {
         <div className="flex items-center gap-2">
           <Button variant="secondary" size="sm" className="lg:hidden" onClick={() => setMobileOpen(true)}>
             <SlidersHorizontal />
-            Filters{activeCount > 0 && ` (${activeCount})`}
+            Filters{active.length > 0 && ` (${active.length})`}
           </Button>
           <label className="relative">
             <span className="sr-only">Sort</span>
@@ -107,9 +160,28 @@ export function Shop() {
         </div>
       </div>
 
-      <div className="mt-10 grid gap-10 lg:grid-cols-[220px_1fr] lg:gap-14">
+      {active.length > 0 && (
+        <div className="mt-6 flex flex-wrap items-center gap-2">
+          {active.map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              onClick={() => update({ [f.key]: '' })}
+              className="inline-flex h-8 items-center gap-1.5 rounded-[10px] bg-surface-2 px-3 text-[13px] transition-colors hover:bg-line"
+            >
+              {f.label}
+              <X className="size-3.5 text-muted" />
+            </button>
+          ))}
+          <button type="button" onClick={() => update({ dept: '', category: '', size: '', colour: '', price: '' })} className="ml-1 text-[13px] text-muted underline underline-offset-4 hover:text-fg">
+            Clear all
+          </button>
+        </div>
+      )}
+
+      <div className="mt-10 grid gap-10 lg:grid-cols-[230px_1fr] lg:gap-14">
         <aside className="hidden lg:block">
-          <div className="sticky top-24">{filters}</div>
+          <div className="sticky top-24 max-h-[calc(100vh-8rem)] overflow-y-auto pb-6 pr-1 scrollbar-none">{filters}</div>
         </aside>
         <div>
           <motion.div layout className="grid grid-cols-2 gap-x-4 gap-y-10 xl:grid-cols-3 xl:gap-x-6">
@@ -123,8 +195,9 @@ export function Shop() {
           </motion.div>
           {list.length === 0 && (
             <div className="py-24 text-center">
-              <p className="font-display text-[32px]">Nothing in this range yet</p>
-              <Button variant="secondary" className="mt-6" onClick={() => update({ category: '', price: '' })}>
+              <p className="font-display text-[32px]">Nothing in this combination yet</p>
+              <p className="mx-auto mt-2 max-w-sm text-[15px] text-muted">Try another size or colour, or clear the filters to see the whole collection.</p>
+              <Button variant="secondary" className="mt-6" onClick={() => update({ dept: '', category: '', size: '', colour: '', price: '' })}>
                 Clear filters
               </Button>
             </div>
@@ -140,7 +213,7 @@ export function Shop() {
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 40, opacity: 0 }}
               transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-              className="absolute inset-x-2 bottom-2 rounded-dialog bg-bg p-6 shadow-drawer"
+              className="absolute inset-x-2 bottom-2 max-h-[85vh] overflow-y-auto rounded-dialog bg-bg p-6 shadow-drawer"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between">
@@ -151,7 +224,7 @@ export function Shop() {
               </div>
               <div className="mt-6">{filters}</div>
               <Button className="mt-8 w-full" onClick={() => setMobileOpen(false)}>
-                Show {list.length} {list.length === 1 ? 'product' : 'products'}
+                Show {list.length} {list.length === 1 ? 'piece' : 'pieces'}
               </Button>
             </motion.div>
           </motion.div>
@@ -165,7 +238,7 @@ function FilterGroup({ label, children }: { label: string; children: React.React
   return (
     <div>
       <p className="text-[13px] font-medium">{label}</p>
-      <ul className="mt-3 flex flex-col gap-0.5">{children}</ul>
+      <ul className="mt-2 flex flex-col gap-0.5">{children}</ul>
     </div>
   )
 }

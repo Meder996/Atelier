@@ -9,10 +9,12 @@ import type { Product } from '../../data/products'
 export function ProductCard({ product, index = 0, priority }: { product: Product; index?: number; priority?: boolean }) {
   const cart = useCart()
   const [added, setAdded] = useState(false)
+  // A second colourway shot, revealed on hover, so cards show more than one look.
+  const hoverImage = product.colours.map((c) => product.colourImages?.[c.name]).find((src) => src && src !== product.image)
 
   function quickAdd(e: React.MouseEvent) {
     e.preventDefault()
-    cart.add(product, product.options?.values[0])
+    cart.add(product, product.sizes[0], product.colours[0]?.name)
     setAdded(true)
     window.setTimeout(() => setAdded(false), 1400)
   }
@@ -33,6 +35,15 @@ export function ProductCard({ product, index = 0, priority }: { product: Product
             loading={priority ? 'eager' : 'lazy'}
             className="size-full object-cover transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.04]"
           />
+          {hoverImage && (
+            <img
+              src={hoverImage}
+              alt=""
+              loading="lazy"
+              aria-hidden
+              className="absolute inset-0 size-full object-cover opacity-0 transition-opacity duration-500 group-hover:opacity-100"
+            />
+          )}
           {product.badge && (
             <span
               className={cx(
@@ -58,6 +69,12 @@ export function ProductCard({ product, index = 0, priority }: { product: Product
           <div className="min-w-0">
             <h3 className="truncate text-[15px] font-medium">{product.name}</h3>
             <p className="mt-0.5 truncate text-[13px] text-muted">{product.short}</p>
+            <div className="mt-2 flex items-center gap-1">
+              {product.colours.slice(0, 5).map((c) => (
+                <span key={c.name} className="round size-3 rounded-full border border-line-strong" style={{ background: c.hex }} title={c.name} />
+              ))}
+              {product.colours.length > 5 && <span className="text-[11px] text-faint">+{product.colours.length - 5}</span>}
+            </div>
           </div>
           <p className="shrink-0 text-[15px] tabular-nums">
             {product.compareAt && <span className="mr-2 text-faint line-through">{money(product.compareAt)}</span>}

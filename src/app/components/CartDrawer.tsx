@@ -83,7 +83,7 @@ export function CartDrawer() {
                   <AnimatePresence initial={false}>
                     {cart.items.map((item) => (
                       <motion.li
-                        key={`${item.slug}-${item.option ?? ''}`}
+                        key={`${item.slug}-${item.size ?? ''}-${item.color ?? ''}`}
                         layout
                         initial={{ opacity: 0, height: 0 }}
                         animate={{ opacity: 1, height: 'auto' }}
@@ -98,21 +98,21 @@ export function CartDrawer() {
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0">
                                 <p className="truncate text-[15px] font-medium">{item.product.name}</p>
-                                {item.option && <p className="text-[13px] text-muted">{item.option}</p>}
+                                {(item.size || item.color) && <p className="text-[13px] text-muted">{[item.size, item.color].filter(Boolean).join(' · ')}</p>}
                               </div>
                               <p className="shrink-0 tabular-nums">{money(item.product.price * item.quantity)}</p>
                             </div>
                             <div className="mt-auto flex items-center justify-between">
                               <div className="grid h-9 grid-cols-[36px_32px_36px] items-center rounded-[11px] border border-line-strong text-[14px]">
-                                <button type="button" aria-label="Decrease" onClick={() => cart.setQuantity(item.slug, item.option, item.quantity - 1)} className="h-full text-muted hover:text-fg">
+                                <button type="button" aria-label="Decrease" onClick={() => cart.setQuantity(item.slug, item.size, item.color, item.quantity - 1)} className="h-full text-muted hover:text-fg">
                                   −
                                 </button>
                                 <span className="text-center tabular-nums">{item.quantity}</span>
-                                <button type="button" aria-label="Increase" onClick={() => cart.setQuantity(item.slug, item.option, item.quantity + 1)} className="h-full text-muted hover:text-fg">
+                                <button type="button" aria-label="Increase" onClick={() => cart.setQuantity(item.slug, item.size, item.color, item.quantity + 1)} className="h-full text-muted hover:text-fg">
                                   +
                                 </button>
                               </div>
-                              <button type="button" onClick={() => cart.remove(item.slug, item.option)} className="text-[13px] text-muted underline-offset-4 hover:text-fg hover:underline">
+                              <button type="button" onClick={() => cart.remove(item.slug, item.size, item.color)} className="text-[13px] text-muted underline-offset-4 hover:text-fg hover:underline">
                                 Remove
                               </button>
                             </div>

@@ -1,10 +1,12 @@
+import { useFreebuffUser } from '@freebuff/auth/react'
 import { Check } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
-import { Link, Navigate, useLocation, useNavigate } from 'react-router'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, Navigate, useParams, useSearchParams } from 'react-router'
 
 import { FREE_SHIPPING_AT } from '../../data/products'
 import { Button, ButtonLink, Container, inputClass } from '../components/ui'
 import { money, useCart } from '../lib/cart'
+import { signInHref } from './Account'
 
 function Field({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
   return (
@@ -17,10 +19,14 @@ function Field({ label, children, className }: { label: string; children: React.
 
 export function Checkout() {
   const cart = useCart()
-  const navigate = useNavigate()
+  const { user, isLoading } = useFreebuffUser()
   const [email, setEmail] = useState('')
   const [state, setState] = useState<'idle' | 'sending' | 'error'>('idle')
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (user?.email) setEmail((current) => current || user.email!)
+  }, [user])
 
   if (cart.items.length === 0) return <Navigate to="/shop" replace />
 
@@ -30,17 +36,17 @@ export function Checkout() {
   async function submit(e: FormEvent) {
     e.preventDefault()
     setState('sending')
+    setError('')
     try {
       const response = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email: email, items: cart.items.map((i) => ({ id: i.slug, option: i.option, quantity: i.quantity })) }),
+        body: JSON.stringify({ email: email, items: cart.items.map((i) => ({ id: i.slug, size: i.size, color: i.color, quantity: i.quantity })) }),
       })
-      const body = (await response.json()) as { reference?: string; error?: string }
-      if (!response.ok || !body.reference) throw new Error(body.error ?? 'Something went wrong.')
-      const summary = { reference: body.reference, email: email, items: cart.items, total }
-      cart.clear()
-      navigate(`/order/${body.reference}`, { state: summary })
+      const body = (await response.json()) as { reference?: string; url?: string; error?: string }
+      if (!response.ok || !body.url) throw new Error(body.error ?? 'Something went wrong.')
+      // Stripe Checkout takes over; the bag is cleared once the payment is confirmed.
+      window.location.assign(body.url)
     } catch (err) {
       setState('error')
       setError(err instanceof Error ? err.message : 'Something went wrong.')
@@ -57,14 +63,30 @@ export function Checkout() {
             <Field label="Email" className="mt-4 block">
               <input type="email" required className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
             </Field>
+            {user?.email && user.email !== email && <p className="mt-2 text-[13px] text-muted">Signed in as {user.email}.</p>}
           </section>
-          <p className="rounded-card border border-line bg-surface p-5 text-[14px] text-muted">
-            Demo checkout. No payment is taken, no order is saved and no email is sent.
-          </p>
+
+          {isLoading ? (
+            <p className="text-[14px] text-muted">Checking your sign-in…</p>
+          ) : user ? (
+            <p className="rounded-card border border-line bg-surface p-5 text-[14px] text-muted">
+              Signed in as <span className="text-fg">{user.name ?? user.email ?? 'a Freebuff customer'}</span>. Your order will be saved to your account.
+            </p>
+          ) : (
+            <div className="rounded-card border border-line bg-surface p-5">
+              <p className="text-[15px] font-medium">Sign in to place your order</p>
+              <p className="mt-1 text-[14px] text-muted">Orders are saved to your account, so you can find them again and never retype your details.</p>
+              <ButtonLink to={signInHref('/checkout')} className="mt-4">
+                Sign in with Freebuff
+              </ButtonLink>
+            </div>
+          )}
+
           {state === 'error' && <p className="text-[14px] text-accent">{error}</p>}
-          <Button type="submit" size="lg" loading={state === 'sending'} className="w-full sm:w-auto">
-            Try demo checkout
+          <Button type="submit" size="lg" loading={state === 'sending'} disabled={!user} className="w-full sm:w-auto">
+            {state === 'sending' ? 'Opening secure payment' : `Pay ${money(total)}`}
           </Button>
+          <p className="text-[13px] text-faint">Payment is taken by Stripe Checkout. Shipping is calculated from your bag at checkout.</p>
         </form>
 
         <aside className="lg:sticky lg:top-24 lg:self-start">
@@ -72,14 +94,14 @@ export function Checkout() {
             <h2 className="text-[16px] font-medium">Order summary</h2>
             <ul className="mt-4 divide-y divide-line">
               {cart.items.map((item) => (
-                <li key={`${item.slug}-${item.option ?? ''}`} className="flex items-center gap-4 py-3">
+                <li key={`${item.slug}-${item.size ?? ''}-${item.color ?? ''}`} className="flex items-center gap-4 py-3">
                   <span className="image-frame relative size-16 shrink-0 rounded-[14px]">
                     <img src={item.product.image} alt="" className="size-full object-cover" />
                     <span className="round absolute -right-1.5 -top-1.5 grid min-w-5 place-items-center rounded-full bg-fg px-1.5 text-[11px] font-semibold tabular-nums text-bg">{item.quantity}</span>
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[14px] font-medium">{item.product.name}</span>
-                    {item.option && <span className="block text-[13px] text-muted">{item.option}</span>}
+                    {(item.size || item.color) && <span className="block text-[13px] text-muted">{[item.size, item.color].filter(Boolean).join(' · ')}</span>}
                   </span>
                   <span className="tabular-nums">{money(item.product.price * item.quantity)}</span>
                 </li>
@@ -107,24 +129,64 @@ export function Checkout() {
 }
 
 export function OrderConfirmed() {
-  const { state } = useLocation() as { state?: { reference: string; email: string; total: number } }
+  const { reference } = useParams()
+  const [params] = useSearchParams()
+  const sessionId = params.get('session_id')
+  const { clear } = useCart()
+  const [state, setState] = useState<'checking' | 'paid' | 'unpaid' | 'error'>('checking')
+
+  useEffect(() => {
+    if (!sessionId) {
+      setState('unpaid')
+      return
+    }
+    let cancelled = false
+    fetch(`/api/orders/confirm?session_id=${encodeURIComponent(sessionId)}`)
+      .then(async (response) => {
+        const body = (await response.json()) as { paid?: boolean; error?: string }
+        if (!response.ok) throw new Error(body.error ?? 'Could not confirm the payment.')
+        if (cancelled) return
+        if (body.paid) {
+          clear()
+          setState('paid')
+        } else {
+          setState('unpaid')
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setState('error')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [sessionId, clear])
+
+  const paid = state === 'paid'
   return (
     <Container className="pt-16 sm:pt-24">
       <div className="mx-auto max-w-md text-center">
-        <span className="round mx-auto grid size-14 place-items-center rounded-full bg-fg text-bg">
+        <span className={paid ? 'round mx-auto grid size-14 place-items-center rounded-full bg-accent text-bg' : 'round mx-auto grid size-14 place-items-center rounded-full bg-fg text-bg'}>
           <Check className="size-6" />
         </span>
-        <h1 className="font-display mt-6 text-[44px] leading-[1.02] sm:text-[56px]">Demo complete</h1>
+        <h1 className="font-display mt-6 text-[44px] leading-[1.02] sm:text-[56px]">
+          {state === 'checking' ? 'Confirming payment' : paid ? 'Payment received' : state === 'error' ? 'Payment unconfirmed' : 'Order placed'}
+        </h1>
         <p className="mt-4 text-[16px] leading-relaxed text-muted">
-          {state ? (
+          {state === 'checking' && 'Checking with Stripe that your payment went through…'}
+          {paid && (
             <>
-              Demo reference <span className="font-medium text-fg">{state.reference}</span>. No order was placed, payment taken or email sent.
+              Thank you. Order {reference && <span className="font-medium text-fg">{reference}</span>} is paid and saved to your account.
             </>
-          ) : (
-            'This is a demo receipt. No order was placed.'
           )}
+          {state === 'unpaid' && (
+            <>Your order {reference && <span className="font-medium text-fg">{reference}</span>} is saved but not paid yet. Open it from your account if you need to finish paying.</>
+          )}
+          {state === 'error' && 'We could not reach Stripe to confirm this payment. If you were charged, the order will show as paid in your account shortly.'}
         </p>
-        <ButtonLink to="/shop" variant="secondary" className="mt-8">
+        <ButtonLink to="/account" className="mt-8">
+          View my orders
+        </ButtonLink>
+        <ButtonLink to="/shop" variant="secondary" className="mt-3">
           Continue shopping
         </ButtonLink>
         <p className="mt-10 text-[13px] text-faint">

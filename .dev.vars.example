@@ -1,0 +1,14 @@
+# Public Sign in with Freebuff values for local development.
+# Get development values from sites_enable_auth; never use production values here.
+FREEBUFF_CLIENT_ID=00000000-0000-4000-8000-000000000000
+FREEBUFF_ISSUER=https://freebuff.com/oidc
+APP_ORIGIN=http://localhost:3000
+
+# Optional, for testing checkout and the webhook locally. Never commit real keys:
+# both values belong in Sites -> Secrets for the deployed environments.
+STRIPE_SECRET_KEY=sk_test_...
+STRIPE_WEBHOOK_SECRET=whsec_...
+
+# Prisma Postgres connection string for the mailing list. Wrangler reads this
+# file for local dev; the deployed Worker gets DATABASE_URL as a secret.
+DATABASE_URL=

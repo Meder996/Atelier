@@ -8,5 +8,22 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": true
   },
+  // Local development database. Freebuff Sites attaches its own D1 binding
+  // named DB on deploy; this id only lets the local Miniflare instance open one.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "atelier-local",
+      "database_id": "db7765ca-6ead-411d-975f-71c8d2187c98"
+    }
+  ],
+  // Local bucket for customer photos. Freebuff Sites attaches its own R2
+  // binding named FILES on deploy; this one only serves local development.
+  "r2_buckets": [
+    {
+      "binding": "FILES",
+      "bucket_name": "atelier-local-files"
+    }
+  ],
   "observability": { "enabled": true }
 }

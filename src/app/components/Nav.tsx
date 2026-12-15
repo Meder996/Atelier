@@ -1,3 +1,4 @@
+import { useFreebuffUser } from '@freebuff/auth/react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Menu, ShoppingBag, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -8,25 +9,27 @@ import { cx } from '../lib/cx'
 
 const links = [
   { to: '/shop', label: 'Shop' },
-  { to: '/shop?category=ceramics', label: 'Ceramics' },
-  { to: '/shop?category=textiles', label: 'Textiles' },
-  { to: '/shop?category=lighting', label: 'Lighting' },
+  { to: '/shop?dept=women', label: 'Women' },
+  { to: '/shop?dept=men', label: 'Men' },
+  { to: '/shop?category=accessories', label: 'Accessories' },
+  { to: '/shop?sort=new', label: 'New in' },
   { to: '/about', label: 'About' },
 ]
 
 export function Logo({ className }: { className?: string }) {
   return (
     <Link to="/" className={cx('inline-flex items-center gap-2', className)}>
-      <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden>
-        <path d="M9 4c0 4-3 5-3 10a6 6 0 0 0 12 0c0-5-3-6-3-10z" />
+      <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden>
+        <path d="M12 3.5a2 2 0 0 1 2 2c0 1.2-.7 1.8-.7 2.6h5.2L21 20H3L5.5 8.1h5.2c0-.8-.7-1.4-.7-2.6a2 2 0 0 1 2-2z" />
       </svg>
-      <span className="font-display text-[24px] leading-none">Your Store</span>
+      <span className="font-display text-[24px] leading-none">Atelier</span>
     </Link>
   )
 }
 
 export function Nav() {
   const cart = useCart()
+  const { user } = useFreebuffUser()
   const [open, setOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const location = useLocation()
@@ -41,7 +44,7 @@ export function Nav() {
 
   return (
     <>
-      <div className="flex h-9 items-center justify-center bg-fg px-4 text-center text-[12.5px] text-bg">Free shipping on orders over $120</div>
+      <div className="flex h-9 items-center justify-center bg-fg px-4 text-center text-[12.5px] text-bg">Free shipping on orders over $150 · 30 day returns</div>
       <header className={cx('sticky top-0 z-40 transition-[background-color,box-shadow,border-color] duration-300', scrolled ? 'border-b border-line bg-bg/85 backdrop-blur-xl' : 'bg-bg')}>
         <div className="mx-auto grid h-16 max-w-[1280px] grid-cols-[1fr_auto_1fr] items-center px-5 sm:px-8">
           <nav className="hidden items-center gap-1 lg:flex">
@@ -69,6 +72,12 @@ export function Nav() {
           <div className="flex items-center justify-end gap-1">
             <Link to="/about" className="hidden h-9 items-center rounded-[11px] px-3 text-[14px] text-muted transition-colors hover:bg-surface-2 hover:text-fg sm:inline-flex lg:hidden">
               About
+            </Link>
+            <Link
+              to={user ? '/account' : `/auth/freebuff/signin?returnTo=${encodeURIComponent('/account')}`}
+              className="inline-flex h-9 items-center rounded-[11px] px-3 text-[14px] text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+            >
+              {user ? 'Account' : 'Sign in'}
             </Link>
             <button
               type="button"
@@ -121,6 +130,14 @@ export function Nav() {
                     </Link>
                   </li>
                 ))}
+                <li>
+                  <Link
+                    to={user ? '/account' : `/auth/freebuff/signin?returnTo=${encodeURIComponent('/account')}`}
+                    className="flex h-12 items-center rounded-control px-3 font-display text-[28px] hover:bg-surface-2"
+                  >
+                    {user ? 'Account' : 'Sign in'}
+                  </Link>
+                </li>
               </ul>
             </motion.nav>
           </motion.div>

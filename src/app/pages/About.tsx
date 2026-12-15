@@ -4,25 +4,25 @@ export function About() {
   return (
     <Container className="pt-10 sm:pt-16">
       <div className="max-w-3xl">
-        <p className="text-[14px] text-muted">The studio</p>
-        <h1 className="font-display mt-3 text-balance text-[48px] leading-[1] sm:text-[72px]">A small shop for things made by hand, kept for years</h1>
+        <p className="text-[14px] text-muted">The atelier</p>
+        <h1 className="font-display mt-3 text-balance text-[48px] leading-[1] sm:text-[72px]">Clothes for women and men, made in runs of forty</h1>
       </div>
       <Reveal className="image-frame mt-12 aspect-[16/9] rounded-[32px]">
-        <img src="/images/lookbook.jpg" alt="A sunlit corner of the studio" className="size-full object-cover" />
+        <img src="/images/clothing/lookbook.jpg" alt="A sunlit atelier with garments on a rail" className="size-full object-cover" />
       </Reveal>
       <div className="mt-16 grid gap-12 lg:grid-cols-[1fr_2fr]">
         <Reveal>
-          <p className="font-display text-[32px] leading-[1.1]">We started in 2019 with a kiln, a loom and a lot of patience.</p>
+          <p className="font-display text-[32px] leading-[1.1]">We started with one shirt pattern and a borrowed sewing machine.</p>
         </Reveal>
         <Reveal delay={0.1} className="flex flex-col gap-5 text-[17px] leading-relaxed text-muted">
           <p>
-            Your Store began as a corner of a ceramics studio in Lisbon, selling seconds to friends. It grew the way we hope everything we sell does: slowly, and because people kept coming back.
+            Atelier began in 2019 in a two-room studio, cutting a single poplin shirt in three sizes. People asked for it in another colour, then in a dress, then for their partner. The collection grew from there, never faster than we could check the fit ourselves.
           </p>
           <p>
-            Today we work with eleven makers across Portugal, Japan and the Pacific Northwest. We visit every workshop, we agree prices together, and we never ask anyone to make more than they want to.
+            Today we work with two family-run mills in Portugal and Italy and a small sewing room twenty minutes from the studio. We make forty to eighty of each piece, in natural fibres, and we keep the patterns on the shelf so a good thing can come back.
           </p>
           <p>
-            Everything ships from our studio in recycled packaging. If something arrives and is not right, tell us and we will fix it.
+            Everything ships from the studio in recycled packaging. If the fit is not right, send it back within thirty days and we will exchange or refund it.
           </p>
           <ButtonLink to="/shop" className="mt-2 self-start">
             Shop the collection
@@ -31,9 +31,9 @@ export function About() {
       </div>
       <dl className="mt-20 grid gap-8 border-t border-line pt-10 sm:grid-cols-3">
         {[
-          ['Makers', '11'],
-          ['Countries', '3'],
-          ['Pieces returned last year', '0.8%'],
+          ['Pieces this season', '32'],
+          ['Sizes, XS to XXL', '7'],
+          ['Returned last year', '0.8%'],
         ].map(([label, value]) => (
           <div key={label}>
             <dt className="text-[14px] text-muted">{label}</dt>

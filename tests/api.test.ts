@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
-import app from '../src/worker/index'
+import { imageType } from '../src/worker/files'
+import { app } from '../src/worker/index'
 
 const routes = ['/api/orders', '/api/newsletter']
 
@@ -16,6 +17,22 @@ test('malformed public form input is rejected with JSON rather than a server err
       expect((await response.json()).error).toBeString()
     }
   }
+})
+
+test('customer photos need a signed-in session', async () => {
+  for (const method of ['GET', 'POST', 'DELETE']) {
+    const response = await app.request('https://example.test/api/me/avatar', { method })
+    expect(response.status).toBe(401)
+    expect((await response.json()).error).toBeString()
+  }
+})
+
+test('an upload is judged by its bytes, not its file name', () => {
+  expect(imageType(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))?.type).toBe('image/jpeg')
+  expect(imageType(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))?.type).toBe('image/png')
+  expect(imageType(new TextEncoder().encode('RIFF0000WEBP'))?.type).toBe('image/webp')
+  expect(imageType(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>'))).toBe(null)
+  expect(imageType(new TextEncoder().encode('GIF89a'))).toBe(null)
 })
 
 test('oversized requests and unknown API routes never fall through to HTML', async () => {
