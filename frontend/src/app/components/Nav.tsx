@@ -18,11 +18,12 @@ const links = [
 
 export function Logo({ className }: { className?: string }) {
   return (
-    <Link to="/" className={cx('inline-flex items-center gap-2', className)}>
-      <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden>
-        <path d="M12 3.5a2 2 0 0 1 2 2c0 1.2-.7 1.8-.7 2.6h5.2L21 20H3L5.5 8.1h5.2c0-.8-.7-1.4-.7-2.6a2 2 0 0 1 2-2z" />
+    <Link to="/" aria-label="Atelier home" className={cx('inline-flex items-center', className)}>
+      <svg viewBox="0 0 42 43" className="h-[30px] w-auto sm:h-[33px]" fill="currentColor" aria-hidden>
+        <path d="M3 39h3L21 2h1.6L37 39h3v1H26v-1h4L19.5 11 8.5 39H13v1H3Z" />
+        <path d="M14 29C9 33 1 32 2 28C3 21 20 30 30 26Q36 24 38 19" fill="none" stroke="currentColor" strokeWidth="1.6" />
       </svg>
-      <span className="font-display text-[24px] leading-none">Atelier</span>
+      <span className="-ml-0.5 font-display text-[36px] leading-none tracking-[-0.035em] sm:text-[40px]">telier</span>
     </Link>
   )
 }
@@ -75,7 +76,7 @@ export function Nav() {
             </Link>
             <Link
               to="/account"
-              className="inline-flex h-9 items-center rounded-[11px] px-3 text-[14px] text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+              className="hidden min-[380px]:inline-flex h-9 items-center whitespace-nowrap rounded-[11px] px-3 text-[14px] text-muted transition-colors hover:bg-surface-2 hover:text-fg"
             >
               {user ? 'Account' : 'Sign in'}
             </Link>

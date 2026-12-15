@@ -131,7 +131,10 @@ app.get('/api/health', (c) => c.json({ ok: true }))
 app.get('/api/me', async (c) => {
   const user = c.get('user')
   c.header('Cache-Control', 'private, no-store')
-  return user ? c.json({ user }) : c.json({ error: 'Sign in required.' }, 401)
+  const freebuffEnabled = Boolean(c.env?.FREEBUFF_CLIENT_ID)
+  return user
+    ? c.json({ user, provider: c.get('provider'), freebuffEnabled })
+    : c.json({ error: 'Sign in required.', freebuffEnabled }, 401)
 })
 
 // ---- Email and password accounts -------------------------------------------
@@ -304,7 +307,7 @@ app.post('/api/orders', async (c) => {
   if (!user) return c.json({ error: 'Sign in to place your order.' }, 401)
 
   const secret = c.env.STRIPE_SECRET_KEY
-  if (!secret) return c.json({ error: 'Payments are not configured yet. Add STRIPE_SECRET_KEY to this site.' }, 503)
+  if (!secret) return c.json({ error: 'Payments are temporarily unavailable. Your bag is saved. Please try again later.' }, 503)
 
   const subtotalCents = lines.reduce((sum, line) => sum + line.unitPriceCents * line.quantity, 0)
   const shippingCents = subtotalCents >= FREE_SHIPPING_AT * 100 ? 0 : SHIPPING_CENTS
@@ -519,6 +522,12 @@ export function handlerFor(env: Env): (request: Request) => Promise<Response> {
 
 export default {
   fetch(request: Request, env: Env) {
+    // Vite can select another port when 5173 is busy. Keep origin checks
+    // tied to the local server, never to a caller-supplied Origin header.
+    const url = new URL(request.url)
+    if (!env.APP_ORIGIN && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) {
+      return handlerFor({ ...env, APP_ORIGIN: url.origin })(request)
+    }
     return handlerFor(env)(request)
   },
 }

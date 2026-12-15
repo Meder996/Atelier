@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router'
 
 import { CartDrawer } from './components/CartDrawer'
@@ -8,13 +8,14 @@ import { Nav } from './components/Nav'
 import { AuthProvider } from './lib/auth'
 import { CartProvider } from './lib/cart'
 import { About } from './pages/About'
-import { Account } from './pages/Account'
 import { Checkout, OrderConfirmed } from './pages/Checkout'
 import { Help } from './pages/Help'
 import { Home } from './pages/Home'
 import { NotFound } from './pages/NotFound'
 import { Product } from './pages/Product'
 import { Shop } from './pages/Shop'
+
+const Account = lazy(async () => ({ default: (await import('./pages/Account')).Account }))
 
 function ScrollToTop() {
   const { pathname } = useLocation()
@@ -42,7 +43,7 @@ function Pages() {
           <Route path="product/:slug" element={<Product />} />
           <Route path="checkout" element={<Checkout />} />
           <Route path="order/:reference" element={<OrderConfirmed />} />
-          <Route path="account" element={<Account />} />
+          <Route path="account" element={<Suspense fallback={<p role="status" className="p-8">Loading account…</p>}><Account /></Suspense>} />
           <Route path="about" element={<About />} />
           <Route path="help/:topic" element={<Help />} />
           <Route path="*" element={<NotFound />} />

@@ -28,7 +28,7 @@ interface Order {
 
 // Only same-shop paths are allowed as a place to return after sign-in.
 function safeReturnTo(value: string | null): string | null {
-  if (!value || !value.startsWith('/') || value.startsWith('//')) return null
+  if (!value || !value.startsWith('/') || value.startsWith('//') || /[\\\x00-\x1f]/.test(value)) return null
   return value
 }
 
@@ -43,10 +43,9 @@ export function Account() {
   usePageTitle('Your account')
 
   useEffect(() => {
-    if (!user) {
-      setOrders(null)
-      return
-    }
+    setOrders(null)
+    setError('')
+    if (!user) return
     let cancelled = false
     fetch('/api/orders', { headers: { accept: 'application/json' } })
       .then(async (response) => {
@@ -65,9 +64,11 @@ export function Account() {
   async function signOut() {
     setSigningOut(true)
     try {
-      await fetch('/api/auth/logout', { method: 'POST', headers: { accept: 'application/json' } })
+      const response = await fetch('/api/auth/logout', { method: 'POST', headers: { accept: 'application/json' } })
+      if (!response.ok || (await refresh())) throw new Error()
+    } catch {
+      setError('Could not sign out. Please try again.')
     } finally {
-      await refresh()
       setSigningOut(false)
     }
   }
@@ -89,8 +90,10 @@ export function Account() {
             <p className="mt-4 text-[16px] leading-relaxed text-muted">Sign in to see your orders and keep your details in one place. The bag stays as it is either way.</p>
           </div>
           <SignedOut
+            returnTo={returnTo ?? '/account'}
             onSignedIn={async () => {
-              await refresh()
+              const session = await refresh()
+              if (!session) throw new Error('We couldn’t confirm your session. Allow cookies and sign in again.')
               if (returnTo) navigate(returnTo, { replace: true })
             }}
           />
@@ -107,7 +110,7 @@ export function Account() {
           <div>
             <p className="text-[14px] text-muted">Account</p>
             <h1 className="font-display mt-2 text-[44px] sm:text-[56px]">Hello, {user.name?.split(' ')[0] || 'there'}</h1>
-            {user.email && <p className="mt-2 text-[14px] text-muted">{user.email}</p>}
+            {user.email && <p className="mt-2 text-[14px] text-muted [overflow-wrap:anywhere]">{user.email}</p>}
           </div>
         </div>
         {provider === 'freebuff' ? (
@@ -183,7 +186,8 @@ export function Account() {
 }
 
 // Signed-out account page: email + password first, Freebuff beside it.
-function SignedOut({ onSignedIn }: { onSignedIn: () => void }) {
+function SignedOut({ returnTo, onSignedIn }: { returnTo: string; onSignedIn: () => Promise<void> }) {
+  const { freebuffEnabled } = useAuth()
   const [mode, setMode] = useState<'signin' | 'register'>('signin')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -203,10 +207,11 @@ function SignedOut({ onSignedIn }: { onSignedIn: () => void }) {
         body: JSON.stringify(creating ? { name, email, password } : { email, password }),
       })
       const body = (await response.json().catch(() => ({}))) as { error?: string }
+      if (response.status >= 500) throw new Error('Accounts are temporarily unavailable. Please try again later.')
       if (!response.ok) throw new Error(errorMessage(body, 'Could not sign you in. Please try again.'))
-      onSignedIn()
+      await onSignedIn()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not sign you in. Please try again.')
+      setError(err instanceof TypeError ? 'Check your connection and try again.' : err instanceof Error ? err.message : 'Could not sign you in. Please try again.')
     } finally {
       setBusy(false)
     }
@@ -257,24 +262,28 @@ function SignedOut({ onSignedIn }: { onSignedIn: () => void }) {
         </Button>
         <p className="mt-4 text-center text-[14px] text-muted">
           {creating ? 'Already have an account?' : 'New to Atelier?'}{' '}
-          <button type="button" className="font-medium text-fg underline underline-offset-4" onClick={() => switchMode(creating ? 'signin' : 'register')}>
+          <button disabled={busy} type="button" className="font-medium text-fg underline underline-offset-4" onClick={() => switchMode(creating ? 'signin' : 'register')}>
             {creating ? 'Sign in' : 'Create an account'}
           </button>
         </p>
       </form>
 
-      <div className="my-6 flex items-center gap-4 text-[13px] text-faint">
-        <span className="h-px flex-1 bg-line" />
-        or
-        <span className="h-px flex-1 bg-line" />
-      </div>
+      {freebuffEnabled && (
+        <>
+          <div className="my-6 flex items-center gap-4 text-[13px] text-faint">
+            <span className="h-px flex-1 bg-line" />
+            or
+            <span className="h-px flex-1 bg-line" />
+          </div>
 
-      <div className="text-center">
-        <ButtonAnchor href="/auth/freebuff/signin?returnTo=%2Faccount" size="lg" variant="secondary" className="w-full sm:w-auto">
-          Sign in with Freebuff
-        </ButtonAnchor>
-        <p className="mt-4 text-[13px] text-faint">Google, GitHub or Apple through Freebuff. No password to remember.</p>
-      </div>
+          <div className="text-center">
+            <ButtonAnchor href={`/auth/freebuff/signin?returnTo=${encodeURIComponent(returnTo)}`} size="lg" variant="secondary" className="w-full sm:w-auto">
+              Sign in with Freebuff
+            </ButtonAnchor>
+            <p className="mt-4 text-[13px] text-faint">Google, GitHub or Apple through Freebuff. No password to remember.</p>
+          </div>
+        </>
+      )}
     </div>
   )
 }
