@@ -59,6 +59,21 @@ Listen for `checkout.session.completed` and
 - Add a photo on `/account`, then redeploy from Vercel. The account and photo
   should still be there, because they are in Turso.
 
+## Troubleshooting
+
+**The API says `FUNCTION_INVOCATION_FAILED` or "could not start"**
+
+- Open Vercel → project → **Settings → Environment Variables**.
+- `TURSO_DATABASE_URL` must start with `libsql://` (copy it from the Turso
+  dashboard). Remove any quotes or spaces around the value.
+- `TURSO_AUTH_TOKEN` must be a token from the same Turso database.
+- Redeploy after changing any variable. Vercel only reads them on a new
+  deployment.
+- Check the function logs in Vercel → project → **Logs** for the exact error.
+
+After a redeploy, the sign-in form shows this same message on the page instead
+of `[object Object]`.
+
 ## Sign in with Freebuff on Vercel
 
 Email and password sign-in works with no extra setup.
