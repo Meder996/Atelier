@@ -73,12 +73,19 @@ export function Nav() {
             <Link to="/about" className="hidden h-9 items-center rounded-[11px] px-3 text-[14px] text-muted transition-colors hover:bg-surface-2 hover:text-fg sm:inline-flex lg:hidden">
               About
             </Link>
-            <Link
-              to={user ? '/account' : `/auth/freebuff/signin?returnTo=${encodeURIComponent('/account')}`}
-              className="inline-flex h-9 items-center rounded-[11px] px-3 text-[14px] text-muted transition-colors hover:bg-surface-2 hover:text-fg"
-            >
-              {user ? 'Account' : 'Sign in'}
-            </Link>
+            {user ? (
+              <Link to="/account" className="inline-flex h-9 items-center rounded-[11px] px-3 text-[14px] text-muted transition-colors hover:bg-surface-2 hover:text-fg">
+                Account
+              </Link>
+            ) : (
+              // A plain link, not the client router: the server answers /auth/*.
+              <a
+                href={`/auth/freebuff/signin?returnTo=${encodeURIComponent('/account')}`}
+                className="inline-flex h-9 items-center rounded-[11px] px-3 text-[14px] text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+              >
+                Sign in
+              </a>
+            )}
             <button
               type="button"
               aria-label={`Bag, ${cart.count} items`}
@@ -131,12 +138,18 @@ export function Nav() {
                   </li>
                 ))}
                 <li>
-                  <Link
-                    to={user ? '/account' : `/auth/freebuff/signin?returnTo=${encodeURIComponent('/account')}`}
-                    className="flex h-12 items-center rounded-control px-3 font-display text-[28px] hover:bg-surface-2"
-                  >
-                    {user ? 'Account' : 'Sign in'}
-                  </Link>
+                  {user ? (
+                    <Link to="/account" className="flex h-12 items-center rounded-control px-3 font-display text-[28px] hover:bg-surface-2">
+                      Account
+                    </Link>
+                  ) : (
+                    <a
+                      href={`/auth/freebuff/signin?returnTo=${encodeURIComponent('/account')}`}
+                      className="flex h-12 items-center rounded-control px-3 font-display text-[28px] hover:bg-surface-2"
+                    >
+                      Sign in
+                    </a>
+                  )}
                 </li>
               </ul>
             </motion.nav>

@@ -3,7 +3,7 @@ import { ArrowRight, Package } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 
-import { Button, ButtonLink, Container } from '../components/ui'
+import { Button, ButtonAnchor, ButtonLink, Container } from '../components/ui'
 import { money } from '../lib/cart'
 import { usePageTitle } from '../lib/usePageTitle'
 
@@ -67,9 +67,9 @@ export function Account() {
         <div className="mx-auto max-w-md text-center">
           <h1 className="font-display text-[44px] leading-[1.02] sm:text-[56px]">Your account</h1>
           <p className="mt-4 text-[16px] leading-relaxed text-muted">Sign in to see your orders and keep your details in one place. The bag stays as it is either way.</p>
-          <ButtonLink to={signInHref('/account')} size="lg" className="mt-8">
+          <ButtonAnchor href={signInHref('/account')} size="lg" className="mt-8">
             Sign in with Freebuff
-          </ButtonLink>
+          </ButtonAnchor>
           <p className="mt-6 text-[13px] text-faint">Google, GitHub or Apple through Freebuff. No password to remember.</p>
         </div>
       </Container>

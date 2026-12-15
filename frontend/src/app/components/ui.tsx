@@ -40,6 +40,16 @@ export function ButtonLink({ variant = 'primary', size = 'md', className, childr
   )
 }
 
+// For routes that the server must answer (sign-in, sign-out, API files), so
+// the browser does a full page load instead of the client router handling it.
+export function ButtonAnchor({ variant = 'primary', size = 'md', className, children, href, ...rest }: Props & { href: string } & ComponentPropsWithoutRef<'a'>) {
+  return (
+    <a href={href} className={cx(base, variants[variant], sizes[size], className)} {...rest}>
+      {children}
+    </a>
+  )
+}
+
 export const inputClass =
   'h-12 w-full min-w-0 rounded-control border border-line-strong bg-surface px-4 text-[15px] text-fg placeholder:text-faint transition-colors focus:border-fg focus:outline-none'
 
